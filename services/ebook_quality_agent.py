@@ -345,6 +345,9 @@ def validate_ebook_content(
     md_text: str,
     contract: EbookContract,
     title: str = "",
+    *,
+    book_mode: str = "standard",
+    minimum_story_words: int = 0,
 ) -> EbookQualityResult:
     """
     Run all content quality checks against ebook Markdown text.
@@ -362,6 +365,48 @@ def validate_ebook_content(
     suggestions: list[str] = []
     checks: list[QualityCheck] = []
     blocking_count = 0
+
+    mode = str(book_mode or "standard").strip().lower()
+    if mode in {"children", "novel"}:
+        placeholders = _find_placeholders(md_text)
+        defects = []
+        from services.ebook_document import find_customer_content_defects
+        defects = [
+            d for d in find_customer_content_defects(md_text)
+            if d.startswith("leaked_visual_instruction") or d.startswith("blocked_customer_phrase")
+        ]
+        words = _word_count(md_text)
+        threshold = max(1, int(minimum_story_words or (1200 if mode == "children" else 30000)))
+        if placeholders:
+            errors.append(f"Placeholder text found: {placeholders}")
+            checks.append(QualityCheck("placeholder_content", False, f"Found: {placeholders}", "error"))
+            blocking_count += 1
+        else:
+            checks.append(QualityCheck("placeholder_content", True, "No unfinished placeholders."))
+        if defects:
+            errors.append(f"Manuscript content defects: {defects[:8]}")
+            checks.append(QualityCheck("customer_content_integrity", False, f"Found: {defects[:6]}", "error"))
+            blocking_count += 1
+        else:
+            checks.append(QualityCheck("customer_content_integrity", True, "No leaked production instructions."))
+        if words < threshold:
+            errors.append(f"Story manuscript is too short: {words} words; minimum {threshold}.")
+            checks.append(QualityCheck("story_length", False, f"{words} words; minimum {threshold}.", "error"))
+            blocking_count += 1
+        else:
+            checks.append(QualityCheck("story_length", True, f"{words} words."))
+        unsafe = re.search(r"\b(?:graphic dismemberment|sexualized child|explicit sexual scene involving a minor)\b", md_text or "", re.I)
+        if mode == "children" and unsafe:
+            errors.append("Children's content contains material outside the allowed age-safety rules.")
+            checks.append(QualityCheck("children_age_safety", False, "Review age suitability.", "error"))
+            blocking_count += 1
+        elif mode == "children":
+            checks.append(QualityCheck("children_age_safety", True, "No blocked age-safety phrases found."))
+        passed = blocking_count == 0
+        return EbookQualityResult(
+            passed=passed, score=100 if passed else 0, errors=errors, warnings=warnings,
+            suggestions=suggestions, checks=checks, blocking=not passed,
+        )
 
     t = _normalize(md_text)
 
