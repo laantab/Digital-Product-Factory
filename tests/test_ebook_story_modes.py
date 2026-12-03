@@ -65,6 +65,35 @@ def test_story_chapter_validation_rejects_thin_or_unfinished_text():
     assert any(code == "TEMPLATE_RESIDUE" for code, _, _ in findings)
 
 
+def test_personalized_children_prompt_makes_child_the_consistent_hero():
+    data = {
+        "fields": {
+            "book_mode": "children",
+            "personalized_story": "Yes",
+            "child_protagonist_name": "Jordan",
+            "child_pronouns": "they/them",
+            "child_appearance": "curly dark hair, green glasses, yellow raincoat",
+            "child_interests": "dinosaurs and gardening",
+            "story_premise": "A garden grows a tiny dragon egg.",
+        }
+    }
+    profile = story_profile(data)
+    prompt = story_prompt(data, "The egg begins to glow")
+    assert profile["personalized"] is True
+    assert "PERSONALIZED CHILD PROTAGONIST: Jordan" in prompt
+    assert "central, active hero" in prompt
+    assert "curly dark hair, green glasses, yellow raincoat" in prompt
+    assert "dinosaurs and gardening" in prompt
+    assert "Keep these supplied traits stable" in prompt
+    assert "do not invent private or identifying facts" in prompt
+
+
+def test_child_personalization_is_off_by_default():
+    data = {"fields": {"book_mode": "children", "child_protagonist_name": "Jordan"}}
+    assert story_profile(data)["personalized"] is False
+    assert "PERSONALIZED CHILD PROTAGONIST" not in story_prompt(data)
+
+
 def test_standard_mode_has_no_story_prompt_or_story_only_word_floor():
     data = {"fields": {"topic": "container gardening"}}
     assert story_profile(data)["mode"] == "standard"
