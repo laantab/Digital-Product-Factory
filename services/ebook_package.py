@@ -2256,15 +2256,20 @@ def build_ebook_package(title: str, content_md: str, fields: dict) -> dict:
     ws = fields.get("ebook_workspace")
     if isinstance(ws, dict):
         data_budget["ebook_workspace"] = ws
-    contract = build_contract(
-        topic=fields.get("topic", ""),
-        audience=fields.get("audience", ""),
-        tone=fields.get("tone", "friendly and clear"),
-        reading_level=fields.get("reading_level", "6th-8th grade"),
-        reader_problem=fields.get("purpose", ""),
-        ebook_length=fields.get("product_type", "standard"),
-        chapter_count=int(fields.get("chapters") or 6) if str(fields.get("chapters") or "6").isdigit() else 6,
-    )
+    contract_kwargs = {
+        "topic": fields.get("topic", ""),
+        "audience": fields.get("audience", ""),
+        "tone": fields.get("tone", "friendly and clear"),
+        "reading_level": fields.get("reading_level", "6th-8th grade"),
+        "reader_problem": fields.get("purpose", ""),
+        "ebook_length": fields.get("product_type", "standard"),
+    }
+    if str(fields.get("book_mode") or "standard") in {"children", "novel"}:
+        contract_kwargs["chapter_count"] = (
+            int(fields.get("chapters") or 6)
+            if str(fields.get("chapters") or "6").isdigit() else 6
+        )
+    contract = build_contract(**contract_kwargs)
 
     set_visual_progress(data_budget, PROGRESS_PLANNING)
     plan = generate_visual_plan(title, content_md, fields)
