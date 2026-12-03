@@ -59,7 +59,7 @@ const PRODUCT_TYPES = [
         { value: "picture_book", label: "Picture book (ages 3–7)" },
         { value: "early_reader", label: "Early reader / chapter book (ages 6–12)" },
       ] },
-      { name: "child_age_band", label: "Reader age", type: "select", ownerOnly: true, modes: ["children"], default: "3–7", options: ["3–5", "6–8", "9–12"] },
+      { name: "child_age_band", label: "Reader age", type: "select", ownerOnly: true, modes: ["children"], default: "3–5", options: ["3–5", "6–8", "9–12"] },
       { name: "children_scenes", label: "Story scenes / spreads", type: "select", ownerOnly: true, modes: ["children"], default: "12", options: ["8", "10", "12", "14"] },
       { name: "story_premise", label: "Story idea", type: "textarea", ownerOnly: true, modes: ["children", "novel"], placeholder: "What happens, and what makes this story special?" },
       { name: "story_characters", label: "Main characters", type: "textarea", ownerOnly: true, modes: ["children", "novel"], placeholder: "Names, traits, relationships, and what each character wants." },
@@ -6383,15 +6383,23 @@ async function runProduct() {
   if (!factoryType) return toast("Pick a product type first", "error");
   const t = productType(factoryType);
   const fields = collectFactoryFields();
-  const requiredMissing = t.fields.filter((f) => f.required && !(fields[f.name] || "").trim());
+  const requiredMissing = t.fields.filter((f) =>
+    (f.required || (factoryType === "ebook" && f.name === "story_premise" && ["children", "novel"].includes(fields.book_mode))) &&
+    !(fields[f.name] || "").trim()
+  );
   if (requiredMissing.length) return toast(`${requiredMissing[0].label} is required`, "error");
   if (factoryType === "ebook") {
     // The customer's Visuals choice still decides whether photographs are
     // fetched; the orchestrator reads these from the stored fields.
     const automatic = String(fields.include_images || "Yes").toLowerCase() !== "no";
+    const visualChapterCount = fields.book_mode === "children"
+      ? fields.children_scenes
+      : fields.book_mode === "novel"
+        ? fields.novel_chapters
+        : fields.chapters;
     if (automatic) {
       fields.visuals_authorized = "true";
-      fields.visual_budget_cap_usd = String(_ebookMaxVisualCost(fields.chapters));
+      fields.visual_budget_cap_usd = String(_ebookMaxVisualCost(visualChapterCount));
     } else {
       fields.visuals_authorized = "false";
       fields.visual_budget_cap_usd = "0";
