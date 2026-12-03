@@ -1,5 +1,6 @@
 {
   "tests": [
+    "tests/test_ebook_story_modes.py",
     "tests/test_function_lock_registry_integrity.py",
     "tests/test_function_lock_enforcement.py",
     "tests/test_cover_source_policy.py",
