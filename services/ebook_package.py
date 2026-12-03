@@ -2256,14 +2256,20 @@ def build_ebook_package(title: str, content_md: str, fields: dict) -> dict:
     ws = fields.get("ebook_workspace")
     if isinstance(ws, dict):
         data_budget["ebook_workspace"] = ws
-    contract = build_contract(
-        topic=fields.get("topic", ""),
-        audience=fields.get("audience", ""),
-        tone=fields.get("tone", "friendly and clear"),
-        reading_level=fields.get("reading_level", "6th-8th grade"),
-        reader_problem=fields.get("purpose", ""),
-        ebook_length=fields.get("product_type", "standard"),
-    )
+    contract_kwargs = {
+        "topic": fields.get("topic", ""),
+        "audience": fields.get("audience", ""),
+        "tone": fields.get("tone", "friendly and clear"),
+        "reading_level": fields.get("reading_level", "6th-8th grade"),
+        "reader_problem": fields.get("purpose", ""),
+        "ebook_length": fields.get("product_type", "standard"),
+    }
+    if str(fields.get("book_mode") or "standard") in {"children", "novel"}:
+        contract_kwargs["chapter_count"] = (
+            int(fields.get("chapters") or 6)
+            if str(fields.get("chapters") or "6").isdigit() else 6
+        )
+    contract = build_contract(**contract_kwargs)
 
     set_visual_progress(data_budget, PROGRESS_PLANNING)
     plan = generate_visual_plan(title, content_md, fields)
@@ -2346,10 +2352,20 @@ def build_ebook_package(title: str, content_md: str, fields: dict) -> dict:
         },
     )
 
+    story_mode = str(fields.get("book_mode") or "standard")
+    if story_mode == "children":
+        story_min_words = 1200 if fields.get("children_format", "picture_book") == "picture_book" else 4000
+    elif story_mode == "novel":
+        target = int(fields.get("novel_word_target") or 60000) if str(fields.get("novel_word_target") or "60000").isdigit() else 60000
+        story_min_words = int(target * 0.65)
+    else:
+        story_min_words = 0
     quality_result = validate_ebook_content(
         md_text=content_md,
         contract=contract,
         title=title,
+        book_mode=story_mode,
+        minimum_story_words=story_min_words,
     )
 
     image_jobs = _collect_image_jobs(chapters, "")

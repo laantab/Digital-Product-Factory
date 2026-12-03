@@ -306,15 +306,25 @@ def generate_one_chapter(book, chapter) -> dict:
     contract_json = json.dumps(contract_payload, ensure_ascii=False)
     prompt = chapter_contract_prompt(book, chapter)
 
-    system_prompt = (
-        "You are a professional non-fiction author. Write exactly one chapter. "
-        "Do not write any other chapter. Do not add Disclaimer or Sources as H2 headings. "
-        "Follow the chapter contract exactly. Every named mandatory deliverable is required. "
-        "Repair unresolved defects; never copy finding codes, finding messages, or "
-        "production labels into the chapter. Preserve valid existing chapter material when a "
-        "prior draft is supplied. Paraphrase research; never copy sentences. "
-        "Do not invent statistics, testimonials, guaranteed income, or current market prices."
-    )
+    if getattr(book, "catalog_id", "") in {"children", "novel"}:
+        system_prompt = (
+            "You are a skilled fiction writer and developmental editor. Write exactly one "
+            "original story chapter or scene from the approved chapter contract. Follow the "
+            "specified genre, audience, point of view, tense, scene purpose, continuity, and "
+            "safety rules. Repair editorial findings without copying their wording into the "
+            "story. Preserve accepted draft material when a prior draft is supplied. Do not "
+            "add other chapters, disclaimers, sources, or production instructions."
+        )
+    else:
+        system_prompt = (
+            "You are a professional non-fiction author. Write exactly one chapter. "
+            "Do not write any other chapter. Do not add Disclaimer or Sources as H2 headings. "
+            "Follow the chapter contract exactly. Every named mandatory deliverable is required. "
+            "Repair unresolved defects; never copy finding codes, finding messages, or "
+            "production labels into the chapter. Preserve valid existing chapter material when a "
+            "prior draft is supplied. Paraphrase research; never copy sentences. "
+            "Do not invent statistics, testimonials, guaranteed income, or current market prices."
+        )
     user_prompt = (
         f"Write EXACTLY one chapter as Markdown starting with ## {chapter.title}\n"
         "Do not write any other chapter.\n\n"
