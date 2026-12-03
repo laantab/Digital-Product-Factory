@@ -52,6 +52,12 @@ def test_novel_profile_preserves_genre_pov_tense_and_length():
 
 def test_story_chapter_validation_rejects_thin_or_unfinished_text():
     assert validate_story_chapter("A short scene.", minimum_words=20)[0][0] == "THIN_CHAPTER"
+    unsafe = validate_story_chapter(
+        "An explicit sex scene takes place.",
+        minimum_words=1,
+        children_content=True,
+    )
+    assert any(code == "AGE_SAFETY" and severity == "fail" for code, _, severity in unsafe)
     findings = validate_story_chapter(
         "A " * 25 + "\n\n[Insert illustration here]",
         minimum_words=20,
