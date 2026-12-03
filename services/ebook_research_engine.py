@@ -115,7 +115,7 @@ def _tavily_topic_search(topic: str, audience: str) -> tuple[bool, str, list[str
     return True, "\n\n".join(chunks), urls
 
 
-def run_topic_research(*, topic: str, audience: str = "", outcome: str = "") -> dict:
+def run_topic_research(*, topic: str, audience: str = "", outcome: str = "", book_mode: str = "standard", story_specs: dict | None = None) -> dict:
     """Produce the workspace research payload for a book topic.
 
     Returns a dict with: summary, key_findings, notes_sections, source_urls,
@@ -129,6 +129,20 @@ def run_topic_research(*, topic: str, audience: str = "", outcome: str = "") -> 
 
     if _test_mode():
         return _offline_payload(topic, audience, outcome)
+    if str(book_mode or "standard") in {"children", "novel"}:
+        specs = story_specs or {}
+        kind = "children's book" if book_mode == "children" else f"{_clean_str(specs.get('novel_genre')) or 'fiction'} novel"
+        profile = {
+            "summary": f"Story-development brief for a {kind} based on the supplied premise. This is fiction planning, not factual research.",
+            "key_findings": [
+                "Preserve the approved premise, character motivations, setting rules, and theme.",
+                "Keep events causally connected and appropriate for the selected readership.",
+                "Track names, timeline, point of view, tense, and established facts across chapters.",
+            ],
+            "notes_sections": {"Story mode": kind, "Premise": _clean_str(specs.get("story_premise")) or topic},
+            "source_urls": [], "live_search": False, "paid_calls": 0,
+        }
+        return profile
 
     paid_calls = 0
     live_search, context, source_urls = _tavily_topic_search(topic, audience)
@@ -239,24 +253,35 @@ def _offline_title_options(topic: str, audience: str, outcome: str) -> list[dict
     ]
 
 
-def generate_title_options(*, topic: str, audience: str = "", outcome: str = "", research: dict | None = None) -> dict:
+def generate_title_options(*, topic: str, audience: str = "", outcome: str = "", research: dict | None = None, book_mode: str = "standard", story_specs: dict | None = None) -> dict:
     """Produce 3 title/subtitle options. Returns {options, paid_calls}."""
     topic = _clean_str(topic)
     if not topic:
         raise ValueError("The workspace has no topic for title options.")
     if _test_mode():
         return {"options": _offline_title_options(topic, audience, outcome), "paid_calls": 0}
-    system = (
-        "You are a book-title specialist for practical non-fiction. Return a "
-        'JSON object: {"options": [{"id": "T1", "title": "...", "subtitle": "..."}, ...]} '
-        "with exactly 3 options (ids T1, T2, T3). Titles must be specific to the "
-        "topic, honest (no unverifiable claims), and each subtitle must say who "
-        "the book is for or what it delivers."
-    )
+    specs = story_specs or {}
+    if book_mode in {"children", "novel"}:
+        reader = f"children ages {_clean_str(specs.get('child_age_band')) or '3–7'}" if book_mode == "children" else _clean_str(specs.get("novel_audience")) or "adult readers"
+        genre = "children's picture book" if book_mode == "children" else f"{_clean_str(specs.get('novel_genre')) or 'fiction'} novel"
+        system = (
+            f"You are an experienced publishing editor naming a {genre} for {reader}. "
+            'Return JSON {"options":[{"id":"T1","title":"...","subtitle":"..."},...]} '
+            "with exactly three distinct, memorable, age-appropriate or genre-appropriate options. "
+            "Avoid misleading promises, existing famous titles, and generic placeholder wording."
+        )
+    else:
+        system = (
+            "You are a book-title specialist for practical non-fiction. Return a "
+            'JSON object: {"options": [{"id": "T1", "title": "...", "subtitle": "..."}, ...]} '
+            "with exactly 3 options (ids T1, T2, T3). Titles must be specific to the "
+            "topic, honest (no unverifiable claims), and each subtitle must say who "
+            "the book is for or what it delivers."
+        )
     user = (
         f"Book topic: {topic}\nAudience: {_clean_str(audience) or 'general readers'}\n"
-        f"Reader outcome: {_clean_str(outcome) or 'a practical result'}\n\n"
-        + _research_context(research)
+        f"Reader outcome: {_clean_str(outcome) or 'a practical result'}\n"
+        f"Story premise and details: {specs}\n\n" + _research_context(research)
     )
     paid_calls = 0
     raw: dict = {}
@@ -322,6 +347,8 @@ def _offline_outline_option(topic: str, audience: str, outcome: str) -> dict:
 def generate_outline_options(
     *,
     topic: str,
+    book_mode: str = "standard",
+    story_specs: dict | None = None,
     audience: str = "",
     outcome: str = "",
     title: str = "",
@@ -334,18 +361,28 @@ def generate_outline_options(
         raise ValueError("The workspace has no topic for an outline.")
     if _test_mode():
         return {"options": [_offline_outline_option(topic, audience, outcome)], "paid_calls": 0}
-    system = (
-        "You are a book-outline architect for practical non-fiction. Return a "
-        'JSON object: {"options": [{"id": "O1", "name": "...", "chapters": '
-        '[{"n": 1, "title": "...", "bullets": ["purpose sentence", ...]}, ...]}]} '
-        "with 1 or 2 options. Each option needs 6-10 chapters in reader-journey "
-        "order; every chapter needs 1-3 purpose bullets grounded in the research."
-    )
+    specs = story_specs or {}
+    if book_mode in {"children", "novel"}:
+        chapter_count = int(specs.get("children_scenes") or 12) if book_mode == "children" else int(specs.get("novel_chapters") or 20)
+        kind = "picture-book scene/spread" if book_mode == "children" and specs.get("children_format", "picture_book") == "picture_book" else ("early-reader chapter" if book_mode == "children" else "novel chapter")
+        system = (
+            f"You are a developmental editor. Return JSON {{\"options\":[{{\"id\":\"O1\",\"name\":\"...\",\"chapters\":[{{\"n\":1,\"title\":\"...\",\"bullets\":[\"story beat\" ]}}]}}]}}. "
+            f"Create exactly {chapter_count} ordered {kind}s. Shape a complete original narrative with an opening hook, rising complications, meaningful character choices, climax, and earned resolution. "
+            "Keep every beat specific to the premise, preserve continuity, and do not repeat scene functions."
+        )
+    else:
+        system = (
+            "You are a book-outline architect for practical non-fiction. Return a "
+            'JSON object: {"options": [{"id": "O1", "name": "...", "chapters": '
+            '[{"n": 1, "title": "...", "bullets": ["purpose sentence", ...]}, ...]}]} '
+            "with 1 or 2 options. Each option needs 6-10 chapters in reader-journey "
+            "order; every chapter needs 1-3 purpose bullets grounded in the research."
+        )
     user = (
         f"Book topic: {topic}\nApproved title: {_clean_str(title)} — {_clean_str(subtitle)}\n"
         f"Audience: {_clean_str(audience) or 'general readers'}\n"
-        f"Reader outcome: {_clean_str(outcome) or 'a practical result'}\n\n"
-        + _research_context(research)
+        f"Reader outcome: {_clean_str(outcome) or 'a practical result'}\n"
+        f"Story details: {specs}\n\n" + _research_context(research)
     )
     paid_calls = 0
     raw: dict = {}
