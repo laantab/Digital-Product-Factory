@@ -65,3 +65,32 @@ def test_standard_mode_has_no_story_prompt_or_story_only_word_floor():
     assert story_prompt(data) == ""
     assert story_chapter_minimum(data) == 500
     assert story_book_bounds(data) == (4000, 12000)
+
+
+def test_fiction_story_brief_skips_web_and_paid_research(monkeypatch):
+    from services.ebook_research_engine import run_topic_research
+
+    monkeypatch.setenv("FACTORY_TEST_MODE", "0")
+    result = run_topic_research(
+        topic="A child finds a singing seed",
+        audience="Children ages 3–5",
+        outcome="Kindness",
+        book_mode="children",
+        story_specs={"story_premise": "A child finds a singing seed"},
+    )
+    assert result["paid_calls"] == 0
+    assert result["live_search"] is False
+    assert "story-development" in result["summary"]
+
+
+def test_offline_novel_outline_honors_selected_chapter_count(monkeypatch):
+    from services.ebook_research_engine import generate_outline_options
+
+    monkeypatch.setenv("FACTORY_TEST_MODE", "1")
+    result = generate_outline_options(
+        topic="A harbor archivist finds a false name in each ship log.",
+        book_mode="novel",
+        story_specs={"novel_chapters": "16"},
+    )
+    assert result["paid_calls"] == 0
+    assert len(result["options"][0]["chapters"]) == 16
