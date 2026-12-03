@@ -278,11 +278,18 @@ def generate_title_options(*, topic: str, audience: str = "", outcome: str = "",
             "topic, honest (no unverifiable claims), and each subtitle must say who "
             "the book is for or what it delivers."
         )
-    user = (
-        f"Book topic: {topic}\nAudience: {_clean_str(audience) or 'general readers'}\n"
-        f"Reader outcome: {_clean_str(outcome) or 'a practical result'}\n"
-        f"Story premise and details: {specs}\n\n" + _research_context(research)
-    )
+    if book_mode in {"children", "novel"}:
+        user = (
+            f"Book topic: {topic}\nAudience: {_clean_str(audience) or 'general readers'}\n"
+            f"Reader outcome: {_clean_str(outcome) or 'a practical result'}\n"
+            f"Story premise and details: {specs}\n\n" + _research_context(research)
+        )
+    else:
+        user = (
+            f"Book topic: {topic}\nAudience: {_clean_str(audience) or 'general readers'}\n"
+            f"Reader outcome: {_clean_str(outcome) or 'a practical result'}\n\n"
+            + _research_context(research)
+        )
     paid_calls = 0
     raw: dict = {}
     try:
@@ -393,12 +400,20 @@ def generate_outline_options(
             "with 1 or 2 options. Each option needs 6-10 chapters in reader-journey "
             "order; every chapter needs 1-3 purpose bullets grounded in the research."
         )
-    user = (
-        f"Book topic: {topic}\nApproved title: {_clean_str(title)} — {_clean_str(subtitle)}\n"
-        f"Audience: {_clean_str(audience) or 'general readers'}\n"
-        f"Reader outcome: {_clean_str(outcome) or 'a practical result'}\n"
-        f"Story details: {specs}\n\n" + _research_context(research)
-    )
+    if book_mode in {"children", "novel"}:
+        user = (
+            f"Book topic: {topic}\nApproved title: {_clean_str(title)} — {_clean_str(subtitle)}\n"
+            f"Audience: {_clean_str(audience) or 'general readers'}\n"
+            f"Reader outcome: {_clean_str(outcome) or 'a practical result'}\n"
+            f"Story details: {specs}\n\n" + _research_context(research)
+        )
+    else:
+        user = (
+            f"Book topic: {topic}\nApproved title: {_clean_str(title)} — {_clean_str(subtitle)}\n"
+            f"Audience: {_clean_str(audience) or 'general readers'}\n"
+            f"Reader outcome: {_clean_str(outcome) or 'a practical result'}\n\n"
+            + _research_context(research)
+        )
     paid_calls = 0
     raw: dict = {}
     try:
