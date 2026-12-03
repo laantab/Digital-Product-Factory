@@ -76,7 +76,7 @@ def story_chapter_minimum(data: dict | None) -> int:
     if p["mode"] == "novel":
         fields = (data or {}).get("fields") if isinstance((data or {}).get("fields"), dict) else {}
         count = int(fields.get("novel_chapters") or 20) if str(fields.get("novel_chapters") or "20").isdigit() else 20
-        return max(700, min(1800, round(p["word_target"] / max(count, 1) * 0.45)))
+        return max(1200, min(3000, round(p["word_target"] / max(count, 1) * 0.75)))
     return 500
 
 
@@ -86,7 +86,7 @@ def story_book_bounds(data: dict | None) -> tuple[int, int]:
         base = 1400 if p["format"] == "picture_book" else 6000
         return (base, base + 1200)
     if p["mode"] == "novel":
-        return (int(p["word_target"] * 0.65), int(p["word_target"] * 1.35))
+        return (int(p["word_target"] * 0.75), int(p["word_target"] * 1.35))
     return (4000, 12000)
 
 
