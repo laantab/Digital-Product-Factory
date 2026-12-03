@@ -1211,6 +1211,7 @@ def chapter_contract_prompt(book: BookContract, chapter: ChapterContract) -> str
         return (
             f"BOOK TITLE: {book.title}\\nAUTHOR: {book.author}\\n"
             f"APPROVED CHAPTER PURPOSE: {chapter.purpose}\\n"
+            f"TARGET CHAPTER LENGTH: about {chapter.target_words} words; never go below {chapter.min_useful_words}.\\n"
             f"{base}\\nUse exactly '## {chapter.title}' as the heading. "
             "Write only this chapter, in original prose. Do not add other chapters or back matter."
         )
