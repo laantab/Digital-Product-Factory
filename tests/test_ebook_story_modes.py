@@ -25,7 +25,7 @@ def test_children_profile_and_prompt_are_age_appropriate():
     assert "ages 3–5" in prompt
     assert "Pip the firefly" in prompt
     assert "sexual content" in prompt
-    assert "continuity" in prompt.lower()
+    assert "established facts" in prompt.lower()
     assert story_book_bounds(data)[0] <= story_book_bounds(data)[1]
 
 
