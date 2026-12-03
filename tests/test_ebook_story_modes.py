@@ -85,8 +85,8 @@ def test_personalized_children_prompt_makes_child_the_consistent_hero():
     assert "central, active hero" in prompt
     assert "curly dark hair, green glasses, yellow raincoat" in prompt
     assert "dinosaurs and gardening" in prompt
-    assert "Keep these supplied traits stable" in prompt
-    assert "do not invent private or identifying facts" in prompt
+    assert "Keep supplied appearance traits stable" in prompt
+    assert "Do not invent private or identifying facts" in prompt
 
 
 def test_child_personalization_is_off_by_default():
