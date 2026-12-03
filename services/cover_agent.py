@@ -763,7 +763,8 @@ def build_image_prompt(
     topic_blob = cover_topic_blob(
         {"title": title, "subtitle": subtitle, "cover_prompt": cp, "topic_analysis": analysis}
     )
-    user_direction_prompt = f"User scene direction: {creative}." if direction else ""
+    preserve_user_direction = bool(direction and product_type == "ebook")
+    user_direction_prompt = f"User scene direction: {creative}." if preserve_user_direction else ""
     is_bh = is_black_history_topic(topic_blob)
     is_word_search = product_type == "word_search_book"
     is_crossword = product_type == "crossword_puzzle_book"
@@ -906,7 +907,7 @@ def build_image_prompt(
     else:
         prompt = (
             f"{strict_rules} {retail_direction} {user_direction_prompt} {COVER_IMAGE_COLOR_RULES}{portrait_rules}{style_rules} {topic_rules}"
-            f"{'' if direction else creative} {visual}{layout_rules} "
+            f"{'' if preserve_user_direction else creative} {visual}{layout_rules} "
             "Reminder: zero readable text in the generated image."
         )
     if is_word_search:
