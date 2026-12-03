@@ -90,7 +90,23 @@ def story_book_bounds(data: dict | None) -> tuple[int, int]:
     return (4000, 12000)
 
 
-def validate_story_chapter(body: str, *, minimum_words: int) -> list[tuple[str, str, str]]:
+_CHILD_UNSAFE_PATTERNS = (
+    re.compile(r"\b(?:explicit sexual content|explicit sex scene|sexual intercourse|pornographic)\b", re.I),
+    re.compile(r"\b(?:graphic gore|dismember(?:ment)?|decapitat(?:e|ion)|eviscerat(?:e|ion))\b", re.I),
+    re.compile(r"\b(?:step[- ]by[- ]step instructions? (?:to|for) (?:make|build) (?:a )?(?:weapon|bomb|poison))\b", re.I),
+)
+
+
+def child_safety_flags(text: str) -> list[str]:
+    """Identify a narrow set of clearly explicit or graphic material in children's prose."""
+    body = str(text or "")
+    labels = ["explicit sexual content", "graphic violence", "dangerous instructions"]
+    return [label for pattern, label in zip(_CHILD_UNSAFE_PATTERNS, labels) if pattern.search(body)]
+
+
+def validate_story_chapter(
+    body: str, *, minimum_words: int, children_content: bool = False
+) -> list[tuple[str, str, str]]:
     """Return (code, message, severity) deterministic checks for a story chapter."""
     findings: list[tuple[str, str, str]] = []
     words = re.findall(r"\b[\w’'-]+\b", body or "")
@@ -99,4 +115,8 @@ def validate_story_chapter(body: str, *, minimum_words: int) -> list[tuple[str, 
     text = body or ""
     if re.search(r"\b(?:lorem ipsum|insert (?:image|illustration|scene)|placeholder|tbd|coming soon)\b", text, re.I):
         findings.append(("TEMPLATE_RESIDUE", "Remove unfinished template or production text from the story.", "needs_correction"))
+    if children_content:
+        flags = child_safety_flags(text)
+        if flags:
+            findings.append(("AGE_SAFETY", "Remove age-inappropriate content: " + ", ".join(flags), "fail"))
     return findings
