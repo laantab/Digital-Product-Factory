@@ -2100,11 +2100,23 @@ def execute_run_research(
 
     set_stage_status(ws, "research", STATUS_IN_PROGRESS, note="Running research")
     topic = str(ws.get("topic") or data.get("title") or "").strip()
-    payload = research_fn(
-        topic=topic,
-        audience=str(ws.get("audience") or ""),
-        outcome=str(ws.get("outcome") or ""),
-    ) or {}
+    story_specs = dict(data.get("fields") or {})
+    research_kwargs = {
+        "topic": topic,
+        "audience": str(ws.get("audience") or ""),
+        "outcome": str(ws.get("outcome") or ""),
+        "book_mode": str(story_specs.get("book_mode") or "standard"),
+        "story_specs": story_specs,
+    }
+    import inspect
+    try:
+        signature = inspect.signature(research_fn)
+        if not any(p.kind == inspect.Parameter.VAR_KEYWORD for p in signature.parameters.values()):
+            research_kwargs = {k: v for k, v in research_kwargs.items() if k in signature.parameters}
+    except (TypeError, ValueError):
+        research_kwargs.pop("book_mode", None)
+        research_kwargs.pop("story_specs", None)
+    payload = research_fn(**research_kwargs) or {}
 
     summary = str(payload.get("summary") or "").strip()
     findings = [str(x).strip() for x in list(payload.get("key_findings") or []) if str(x).strip()]
@@ -2306,12 +2318,24 @@ def execute_generate_title_options(
     if titles_fn is None:
         from services.ebook_research_engine import generate_title_options as titles_fn
 
-    out = titles_fn(
-        topic=str(ws.get("topic") or data.get("title") or ""),
-        audience=str(ws.get("audience") or ""),
-        outcome=str(ws.get("outcome") or ""),
-        research=dict(ws.get("research_payload") or {}),
-    ) or {}
+    story_specs = dict(data.get("fields") or {})
+    title_kwargs = {
+        "topic": str(ws.get("topic") or data.get("title") or ""),
+        "audience": str(ws.get("audience") or ""),
+        "outcome": str(ws.get("outcome") or ""),
+        "research": dict(ws.get("research_payload") or {}),
+        "book_mode": str(story_specs.get("book_mode") or "standard"),
+        "story_specs": story_specs,
+    }
+    import inspect
+    try:
+        signature = inspect.signature(titles_fn)
+        if not any(p.kind == inspect.Parameter.VAR_KEYWORD for p in signature.parameters.values()):
+            title_kwargs = {k: v for k, v in title_kwargs.items() if k in signature.parameters}
+    except (TypeError, ValueError):
+        title_kwargs.pop("book_mode", None)
+        title_kwargs.pop("story_specs", None)
+    out = titles_fn(**title_kwargs) or {}
     options = [
         o
         for o in list(out.get("options") or [])
@@ -2381,14 +2405,26 @@ def execute_generate_outline_options(
     if outlines_fn is None:
         from services.ebook_research_engine import generate_outline_options as outlines_fn
 
-    out = outlines_fn(
-        topic=str(ws.get("topic") or data.get("title") or ""),
-        audience=str(ws.get("audience") or ""),
-        outcome=str(ws.get("outcome") or ""),
-        title=str(data.get("title") or ""),
-        subtitle=str(data.get("subtitle") or ""),
-        research=dict(ws.get("research_payload") or {}),
-    ) or {}
+    story_specs = dict(data.get("fields") or {})
+    outline_kwargs = {
+        "topic": str(ws.get("topic") or data.get("title") or ""),
+        "audience": str(ws.get("audience") or ""),
+        "outcome": str(ws.get("outcome") or ""),
+        "title": str(data.get("title") or ""),
+        "subtitle": str(data.get("subtitle") or ""),
+        "research": dict(ws.get("research_payload") or {}),
+        "book_mode": str(story_specs.get("book_mode") or "standard"),
+        "story_specs": story_specs,
+    }
+    import inspect
+    try:
+        signature = inspect.signature(outlines_fn)
+        if not any(p.kind == inspect.Parameter.VAR_KEYWORD for p in signature.parameters.values()):
+            outline_kwargs = {k: v for k, v in outline_kwargs.items() if k in signature.parameters}
+    except (TypeError, ValueError):
+        outline_kwargs.pop("book_mode", None)
+        outline_kwargs.pop("story_specs", None)
+    out = outlines_fn(**outline_kwargs) or {}
     options = []
     for opt in list(out.get("options") or []):
         if not isinstance(opt, dict):
