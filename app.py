@@ -2925,6 +2925,23 @@ def _start_ebook_workspace_build(fields: dict):
     def _f(key: str) -> str:
         return str(fields.get(key) or "").strip()
 
+    # Story modes are private owner tools. Enforce the same ADMIN_MODE +
+    # account-admin policy used to render the owner interface; a forged POST
+    # from a public/customer account must not unlock them.
+    book_mode = _f("book_mode") or "standard"
+    if book_mode not in {"standard", "children", "novel"}:
+        return _error("Choose a supported book generator.", 400)
+    if book_mode != "standard":
+        owner_enabled = os.environ.get("ADMIN_MODE", "").strip().lower() in {"1", "true", "yes"}
+        from services.project_access import accounts_mode
+        if accounts_mode():
+            from flask_login import current_user
+            owner_enabled = owner_enabled and bool(current_user.is_authenticated and current_user.is_admin)
+        if not owner_enabled:
+            return _error("This book generator is available to the Factory owner only.", 403)
+    fields = dict(fields or {})
+    fields["book_mode"] = book_mode
+
     # The customer's raw entry may carry a leading colon or a stray byline. The
     # legacy generator normalised these before anything downstream saw them; the
     # workspace path must do the same or the defect is stored in the project and
