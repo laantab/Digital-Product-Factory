@@ -1860,6 +1860,9 @@ def estimate_paid_action(data: dict, action: str) -> dict:
             estimate = min(estimate, correction_auth_max_usd(ledger))
     else:
         estimate = round(float(spec["default_estimate_usd"]), 4)
+    fields = data.get("fields") if isinstance(data.get("fields"), dict) else {}
+    if action == "run_research" and str(fields.get("book_mode") or "standard") in {"children", "novel"}:
+        estimate = 0.0  # Story-bible planning uses no web or paid provider call.
     remaining = round(float(ledger.get("remaining_usd") or 0), 4)
     cap = round(float(ledger.get("budget_cap_usd") or DEFAULT_BUDGET_CAP_USD), 4)
     spent = round(float(ledger.get("spent_usd") or 0), 4)
@@ -2069,7 +2072,12 @@ def execute_run_research(
     pending_max = round(
         float(pending.get("max_authorized_usd") or pending.get("estimated_max_usd") or 0), 4
     )
-    if auth_max <= 0:
+    story_fields = data.get("fields") if isinstance(data.get("fields"), dict) else {}
+    free_story_research = (
+        str(story_fields.get("book_mode") or "standard") in {"children", "novel"}
+        and str(pending.get("action") or "") == "run_research"
+    )
+    if auth_max < 0 or (auth_max <= 0 and not free_story_research):
         raise ValueError("Maximum authorized charge must be positive.")
     if abs(auth_max - pending_max) > 1e-9:
         raise ValueError("Authorized charge does not match the pending estimate.")
