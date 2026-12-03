@@ -385,6 +385,7 @@ def generate_outline_options(
             "Keep every beat specific to the premise, preserve continuity, and do not repeat scene functions."
         )
     else:
+        chapter_count = 12
         system = (
             "You are a book-outline architect for practical non-fiction. Return a "
             'JSON object: {"options": [{"id": "O1", "name": "...", "chapters": '
@@ -415,7 +416,7 @@ def generate_outline_options(
         if not isinstance(opt, dict):
             continue
         chapters = []
-        for j, ch in enumerate(list(opt.get("chapters") or [])[:12]):
+        for j, ch in enumerate(list(opt.get("chapters") or [])[:chapter_count]):
             if not isinstance(ch, dict):
                 continue
             ch_title = _clean_str(ch.get("title"))
