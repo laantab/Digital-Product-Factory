@@ -237,5 +237,8 @@
     "tests/test_practice_chart_boundaries.py",
     "tests/test_ebook_photo_review_recovery.py",
     "tests/test_saved_listing_memory_reclaim.py"
+  ],
+  "acceptance_tests": [
+    "tests/test_ebook_story_modes.py"
   ]
 }
