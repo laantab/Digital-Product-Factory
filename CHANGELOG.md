@@ -1,3 +1,13 @@
+## 1.9.69 — Owner-only children’s book and novel generators
+
+### What changed
+The Ebook Builder has additive owner-only workflows for children’s books and novels. Children’s books support picture-book or early-reader formats, age bands, story bible details, theme, scene count and illustration direction. Novel settings include genre, adult or young adult readership, point of view, tense, chapter count and a 40,000–80,000 word target.
+
+Both modes use the existing resumable Ebook Project workflow, approval and spending controls, cover, design, preview, preflight and export stages. Story planning does not run web research. Fiction-specific prompts and deterministic chapter and export checks preserve scene purpose, continuity, age suitability, manuscript length and clean production text. The standard nonfiction Ebook path remains on its existing contract.
+
+### Scope and checks
+The story modes are hidden from customer accounts and enforced server-side by the Factory owner gate. New coverage is included in the acceptance manifest. No paid provider or image-generation calls were made by this change. This is a draft upgrade pending the GitHub release checks and owner review.
+
 ## 1.9.68 — Genre-aware premium ebook cover art
 
 ### What changed
