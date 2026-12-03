@@ -613,7 +613,7 @@ class EbookRetailArtDirectionTests(unittest.TestCase):
         from services.cover_agent import create_cover_design
 
         cover = create_cover_design(
-            title="Balcony Garden",
+            title="Small-Space Growing",
             product_type="ebook",
             overrides={"image_direction": "Sunlit balcony garden with herbs in clay pots"},
         )

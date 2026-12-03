@@ -154,7 +154,7 @@ def _norm(text: str) -> str:
 
 
 def _ebook_retail_art_direction(
-    *, title: str, subtitle: str, cover_prompt: str, analysis: dict, style: str
+    *, title: str, subtitle: str, cover_prompt: str, image_direction: str, analysis: dict, style: str
 ) -> str:
     """Add publisher-grade, genre-aware visual direction to Ebook cover prompts only."""
     if str(analysis.get("product_type") or "") != "ebook" or style == "graphic_icon":
@@ -166,6 +166,7 @@ def _ebook_retail_art_direction(
                 title,
                 subtitle,
                 cover_prompt,
+                image_direction,
                 str(analysis.get("topic") or ""),
                 str(analysis.get("reason") or ""),
             ]
@@ -771,6 +772,7 @@ def build_image_prompt(
             title=title,
             subtitle=subtitle,
             cover_prompt=cp,
+            image_direction=direction,
             analysis=analysis,
             style=style,
         )
