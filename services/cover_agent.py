@@ -220,7 +220,7 @@ def _ebook_retail_art_direction(
     )
     return (
         f"Retail art direction: {direction} "
-        "One focal subject, layered depth, refined print color, crisp editorial light; avoid stock-photo clichés and collage; keep the lower third calm for editable type."
+        "Clear focal hierarchy and one subject, layered depth, refined print color, crisp editorial light; avoid stock-photo clichés and collage; keep the lower third calm for editable type."
     )
 
 
@@ -904,7 +904,7 @@ def build_image_prompt(
     else:
         prompt = (
             f"{strict_rules} {COVER_IMAGE_COLOR_RULES}{portrait_rules}{style_rules} {topic_rules}"
-            f"{creative}{retail_direction}{visual}{layout_rules} "
+            f"{creative} {retail_direction} {visual}{layout_rules} "
             "Reminder: zero readable text in the generated image."
         )
     if is_word_search:
