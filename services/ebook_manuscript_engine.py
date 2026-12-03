@@ -895,7 +895,8 @@ def build_book_contract(data: dict | None) -> BookContract:
     if story["mode"] in {"children", "novel"}:
         book_min, book_max = story_book_bounds(data)
         chapter_min = story_chapter_minimum(data)
-        target = max(chapter_min, round(book_min / max(len(remapped), 1)))
+        target_total = story["word_target"] if story["mode"] == "novel" else book_min
+        target = max(chapter_min, round(target_total / max(len(remapped), 1)))
         chapters = [
             ChapterContract(
                 order=int(item["order"]),
