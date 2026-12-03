@@ -916,7 +916,7 @@ def build_book_contract(data: dict | None) -> BookContract:
             )
             for item in remapped
         ]
-        return BookContract(
+        story_contract = BookContract(
             title=str(data.get("title") or ws.get("topic") or ""),
             subtitle=str(data.get("subtitle") or ""),
             author=str(ws.get("author") or data.get("author_brand") or ""),
@@ -941,6 +941,8 @@ def build_book_contract(data: dict | None) -> BookContract:
             outline_digest=_outline_digest_from_data(data),
             catalog_id=story["mode"],
         )
+        story_contract.story_profile = story
+        return story_contract
     catalog = event_photo_catalog_by_title()
     use_catalog = uses_event_photo_catalog(titles)
 
