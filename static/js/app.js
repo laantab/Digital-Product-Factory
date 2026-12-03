@@ -4042,7 +4042,7 @@ function selectFactoryType(id) {
         const standardOnly = new Set(["topic", "theme_id", "audience", "chapters", "tone", "reading_level", "use_research", "research_notes", "include_worksheets"]);
         const allowedModes = f.modes || (standardOnly.has(f.name) ? ["standard"] : null);
         const modeAttr = allowedModes ? ` data-ebook-modes="${allowedModes.join(",")}"` : "";
-        return `<div class="${span}"${modeAttr}>`
+        return `<div class="${span}"${modeAttr}>
         <label class="block text-xs font-medium text-slate-600 mb-1">${f.label}${req}</label>
         ${fieldControl(f)}
         ${hint}
