@@ -1,3 +1,11 @@
+## 1.9.68 — Genre-aware premium ebook cover art
+
+### What changed
+Ebook cover image prompts now add a genre-specific retail art direction for mystery, romance, speculative fiction, faith, parenting and education, history, food, nature, wellness, and business. The prompt calls for one clear focal subject, layered visual depth, refined color, and a calm title area while keeping all cover wording in the editable text overlay.
+
+### Scope and checks
+The new art direction is limited to photo-based Ebook covers. Word Search, Crossword, and Coloring Book prompt behavior stays on its existing path. Manual image direction remains part of the final prompt. No paid image-generation calls are made by this change.
+
 ## 1.9.67 — Continue saved ebooks and verify both final downloads
 
 ### What changed

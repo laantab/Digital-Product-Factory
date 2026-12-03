@@ -586,6 +586,52 @@ class PlannerAiFallbackTests(unittest.TestCase):
             )
         self.assertIsNone(result)
 
+class EbookRetailArtDirectionTests(unittest.TestCase):
+    def _cover_prompt(self, title: str, *, subtitle: str = "") -> str:
+        from services.cover_agent import create_cover_design
+
+        cover = create_cover_design(
+            title=title,
+            subtitle=subtitle,
+            product_type="ebook",
+            product_summary=subtitle,
+        )
+        return str(cover.get("image_prompt") or "")
+
+    def test_mystery_titles_get_a_cinematic_publisher_art_direction(self):
+        prompt = self._cover_prompt("Murder on Maple Lane", subtitle="A Cup of Clue Mystery")
+        self.assertIn("Retail art direction: Suspense and mystery", prompt)
+        self.assertIn("clear focal hierarchy", prompt)
+        self.assertIn("no text", prompt.lower())
+
+    def test_faith_titles_get_a_reverent_genre_palette(self):
+        prompt = self._cover_prompt("Walking with Faith", subtitle="A 30 Day Devotional")
+        self.assertIn("Faith and devotional", prompt)
+        self.assertIn("warm cream, deep blue", prompt)
+
+    def test_manual_image_direction_remains_in_the_prompt(self):
+        from services.cover_agent import create_cover_design
+
+        cover = create_cover_design(
+            title="Balcony Garden",
+            product_type="ebook",
+            overrides={"image_direction": "Sunlit balcony garden with herbs in clay pots"},
+        )
+        prompt = str(cover.get("image_prompt") or "")
+        self.assertIn("Sunlit balcony garden", prompt)
+        self.assertIn("Nature and gardening", prompt)
+
+    def test_other_product_cover_prompts_do_not_receive_ebook_art_direction(self):
+        from services.cover_agent import create_cover_design
+
+        cover = create_cover_design(
+            title="Holiday Word Search",
+            product_type="word_search_book",
+            product_summary="A book of holiday word search puzzles.",
+        )
+        prompt = str(cover.get("image_prompt") or "")
+        self.assertNotIn("Retail art direction:", prompt)
+
 
 if __name__ == "__main__":
     unittest.main()

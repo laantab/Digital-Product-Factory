@@ -22,7 +22,7 @@ def _e(value: Any) -> str:
 def _download_url(package_id: str, name: str) -> str:
     return f"/download/{package_id}/{name}"
 
-COVER_VERSION = 21
+COVER_VERSION = 22
 COVER_IMAGE_SIZE = "1024x1536"
 
 DEFAULT_TEXT_POSITION = {"x": 50.0, "y": 81.0, "align": "center"}
@@ -151,6 +151,76 @@ def _default_palette_preset(title: str, style: str) -> str:
 
 def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", str(text or "").lower()).strip()
+
+
+def _ebook_retail_art_direction(
+    *, title: str, subtitle: str, cover_prompt: str, analysis: dict, style: str
+) -> str:
+    """Add publisher-grade, genre-aware visual direction to Ebook cover prompts only."""
+    if str(analysis.get("product_type") or "") != "ebook" or style == "graphic_icon":
+        return ""
+
+    topic = _norm(
+        " ".join(
+            [
+                title,
+                subtitle,
+                cover_prompt,
+                str(analysis.get("topic") or ""),
+                str(analysis.get("reason") or ""),
+            ]
+        )
+    )
+    profiles = (
+        (
+            ("mystery", "murder", "detective", "crime", "thriller", "suspense", "secret"),
+            "Suspense and mystery: a cinematic night palette of ink navy and charcoal with one restrained amber or crimson light; one intriguing setting or clue as the focal point, with tension created through depth and shadow.",
+        ),
+        (
+            ("romance", "love story", "relationship", "heart we choose"),
+            "Romance: a tasteful human connection or paired symbolic objects in warm rose, peach, and golden-hour light; intimate, emotionally specific, polished, and never greeting-card-like.",
+        ),
+        (
+            ("fantasy", "occult", "tarot", "magic", "witch", "myth", "sci-fi", "science fiction"),
+            "Speculative fiction: a memorable focal subject in a richly layered world, jewel-toned indigo, teal, or violet with controlled gold light; atmospheric and intricate without becoming a collage.",
+        ),
+        (
+            ("faith", "devotional", "christian", "scripture", "prayer", "bible"),
+            "Faith and devotional: a luminous, reverent landscape or topic-specific symbolic scene in warm cream, deep blue, and restrained gold; calm editorial light, graceful and sincere.",
+        ),
+        (
+            ("parenting", "school", "educator", "classroom", "children", "family", "kids"),
+            "Parenting and education: authentic documentary-style human connection in natural window light, warm neutrals and muted blue or green; candid, reassuring, and visually uncluttered.",
+        ),
+        (
+            ("history", "historical", "heritage", "civil rights", "gold rush"),
+            "History and heritage: a period-accurate setting or artifact with museum-quality editorial lighting, layered earth tones, and one clear historically grounded focal subject.",
+        ),
+        (
+            ("cookbook", "cooking", "recipe", "food", "kitchen"),
+            "Food and cooking: art-directed editorial food photography with appetizing side light, tactile surfaces, fresh natural color, and a carefully composed hero dish or ingredient.",
+        ),
+        (
+            ("garden", "gardening", "botanical", "plants", "nature", "outdoors"),
+            "Nature and gardening: refined botanical or landscape photography with layered greens, earthy color, directional natural light, and a crisp, distinctive subject.",
+        ),
+        (
+            ("health", "wellness", "fitness", "nutrition", "healing"),
+            "Health and wellness: hopeful, authentic editorial photography with soft natural light, calm teal, cream, or botanical green, and a clear human or object focal point.",
+        ),
+        (
+            ("business", "leadership", "finance", "money", "entrepreneur", "productivity", "marketing", "success"),
+            "Business and practical nonfiction: confident editorial still-life or architectural imagery in deep navy, warm ivory, and a restrained metallic accent; clean, precise, and contemporary.",
+        ),
+    )
+    direction = next(
+        (description for keywords, description in profiles if any(word in topic for word in keywords)),
+        "Literary and general nonfiction: one meaningful, topic-specific focal image with refined editorial lighting, a coherent sophisticated palette, and a composed sense of depth.",
+    )
+    return (
+        f"Retail art direction: {direction} "
+        "Create one coherent, publication-ready scene with a clear focal hierarchy, foreground-to-background depth, rich but controlled print color, and natural detail. Avoid generic stock-photo staging, clip-art, decorative collages, noisy textures, and empty gradients. Keep the lower third visually calm for the editable title."
+    )
 
 
 def build_word_search_cover_brief(*args, **kwargs):
@@ -696,6 +766,17 @@ def build_image_prompt(
     is_crossword = product_type == "crossword_puzzle_book"
     is_puzzle = is_word_search or is_crossword
     is_puzzle_photo = is_puzzle and mode == "photo_realistic" and style != "graphic_icon"
+    retail_direction = (
+        _ebook_retail_art_direction(
+            title=title,
+            subtitle=subtitle,
+            cover_prompt=cp,
+            analysis=analysis,
+            style=style,
+        )
+        if not is_bh and mode == "photo_realistic"
+        else ""
+    )
 
     if is_word_search and is_bh and is_puzzle_photo:
         if len(creative) < 80 or "portrait background artwork" in creative.lower():
@@ -786,8 +867,9 @@ def build_image_prompt(
             "worksheet. No answer keys, no device frames, no readable text anywhere."
         )
 
-    if len(creative) > 360:
-        creative = creative[:360].rsplit(" ", 1)[0]
+    creative_limit = 220 if retail_direction else 360
+    if len(creative) > creative_limit:
+        creative = creative[:creative_limit].rsplit(" ", 1)[0]
     if is_bh and len(creative) > 200:
         max_creative = 420 if is_word_search else 200
         if len(creative) > max_creative:
@@ -820,7 +902,7 @@ def build_image_prompt(
     else:
         prompt = (
             f"{strict_rules} {COVER_IMAGE_COLOR_RULES}{portrait_rules}{style_rules} {topic_rules}"
-            f"{creative}{visual}{layout_rules} "
+            f"{retail_direction}{creative}{visual}{layout_rules} "
             "Reminder: zero readable text in the generated image."
         )
     if is_word_search:
