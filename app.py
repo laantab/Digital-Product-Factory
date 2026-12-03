@@ -2950,6 +2950,31 @@ def _start_ebook_workspace_build(fields: dict):
         if book_mode == "children":
             fields["audience"] = "Children ages " + _f("child_age_band") if _f("child_age_band") else "Children"
             fields["chapters"] = _f("children_scenes") or "12"
+            personalized = _f("personalized_story").lower() in {"yes", "true", "1"}
+            fields["personalized_story"] = "Yes" if personalized else "No"
+            personal_fields = {
+                "child_protagonist_name": 60,
+                "child_appearance": 500,
+                "child_interests": 300,
+            }
+            if personalized and not _f("child_protagonist_name"):
+                return _error("Enter the child's first name or chosen nickname for a personalized story.", 400)
+            for key, limit in personal_fields.items():
+                value = _f(key)
+                if len(value) > limit:
+                    return _error(f"{key.replace('_', ' ').capitalize()} must be {limit} characters or fewer.", 400)
+                if personalized:
+                    fields[key] = value
+                else:
+                    fields.pop(key, None)
+            pronouns = _f("child_pronouns")
+            if personalized and pronouns:
+                allowed_pronouns = {"Use the child's name", "he/him", "she/her", "they/them"}
+                if pronouns not in allowed_pronouns:
+                    return _error("Choose a supported pronoun option.", 400)
+                fields["child_pronouns"] = pronouns
+            else:
+                fields.pop("child_pronouns", None)
         else:
             fields["audience"] = _f("novel_audience") or "adult"
             fields["chapters"] = _f("novel_chapters") or "20"
