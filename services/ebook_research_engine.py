@@ -359,9 +359,23 @@ def generate_outline_options(
     topic = _clean_str(topic)
     if not topic:
         raise ValueError("The workspace has no topic for an outline.")
-    if _test_mode():
-        return {"options": [_offline_outline_option(topic, audience, outcome)], "paid_calls": 0}
     specs = story_specs or {}
+    if _test_mode():
+        if book_mode in {"children", "novel"}:
+            count = int(specs.get("children_scenes") or 12) if book_mode == "children" else int(specs.get("novel_chapters") or 20)
+            label = "Scene" if book_mode == "children" else "Chapter"
+            beats = [
+                "Set the story in motion", "Introduce a complication", "Make a meaningful choice",
+                "Raise the stakes", "Reveal new information", "Change a relationship",
+                "Create a setback", "Show growth", "Build toward the climax", "Resolve the central conflict",
+            ]
+            chapters = [
+                {"n": i + 1, "title": f"{label} {i + 1}: {beats[i % len(beats)]}",
+                 "bullets": [f"Advance the premise about {topic} through a new choice or consequence."]}
+                for i in range(count)
+            ]
+            return {"options": [{"id": "O1", "name": "Complete story arc", "chapters": chapters}], "paid_calls": 0}
+        return {"options": [_offline_outline_option(topic, audience, outcome)], "paid_calls": 0}
     if book_mode in {"children", "novel"}:
         chapter_count = int(specs.get("children_scenes") or 12) if book_mode == "children" else int(specs.get("novel_chapters") or 20)
         kind = "picture-book scene/spread" if book_mode == "children" and specs.get("children_format", "picture_book") == "picture_book" else ("early-reader chapter" if book_mode == "children" else "novel chapter")
