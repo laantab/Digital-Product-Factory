@@ -60,7 +60,8 @@ const PRODUCT_TYPES = [
         { value: "early_reader", label: "Early reader / chapter book (ages 6–12)" },
       ] },
       { name: "child_age_band", label: "Reader age", type: "select", ownerOnly: true, modes: ["children"], default: "3–7", options: ["3–5", "6–8", "9–12"] },
-      { name: "story_premise", label: "Story idea", type: "textarea", ownerOnly: true, modes: ["children", "novel"], required: true, placeholder: "What happens, and what makes this story special?" },
+      { name: "children_scenes", label: "Story scenes / spreads", type: "select", ownerOnly: true, modes: ["children"], default: "12", options: ["8", "10", "12", "14"] },
+      { name: "story_premise", label: "Story idea", type: "textarea", ownerOnly: true, modes: ["children", "novel"], placeholder: "What happens, and what makes this story special?" },
       { name: "story_characters", label: "Main characters", type: "textarea", ownerOnly: true, modes: ["children", "novel"], placeholder: "Names, traits, relationships, and what each character wants." },
       { name: "story_setting", label: "Setting / story world", type: "textarea", ownerOnly: true, modes: ["children", "novel"], placeholder: "Where and when the story takes place." },
       { name: "story_theme", label: "Theme or lesson", type: "text", ownerOnly: true, modes: ["children", "novel"], placeholder: "e.g. courage, belonging, second chances" },
@@ -69,6 +70,7 @@ const PRODUCT_TYPES = [
       { name: "novel_audience", label: "Novel audience", type: "select", ownerOnly: true, modes: ["novel"], default: "adult", options: ["adult", "young adult"] },
       { name: "narrative_pov", label: "Point of view", type: "select", ownerOnly: true, modes: ["novel"], default: "third person limited", options: ["first person", "third person limited", "third person omniscient"] },
       { name: "novel_tense", label: "Narrative tense", type: "select", ownerOnly: true, modes: ["novel"], default: "past", options: ["past", "present"] },
+      { name: "novel_chapters", label: "Number of chapters", type: "select", ownerOnly: true, modes: ["novel"], default: "20", options: ["12", "16", "20", "24"] },
       { name: "novel_word_target", label: "Target manuscript length", type: "select", ownerOnly: true, modes: ["novel"], default: "60000", options: [
         { value: "40000", label: "40,000 words" }, { value: "60000", label: "60,000 words" },
         { value: "80000", label: "80,000 words" },
@@ -4037,7 +4039,9 @@ function selectFactoryType(id) {
         const hint = f.hint
           ? `<p class="mt-1 text-xs text-slate-500">${escapeHtml(f.hint)}</p>`
           : "";
-        const modeAttr = f.modes ? ` data-ebook-modes="${f.modes.join(",")}"` : "";
+        const standardOnly = new Set(["topic", "theme_id", "audience", "chapters", "tone", "reading_level", "use_research", "research_notes", "include_worksheets"]);
+        const allowedModes = f.modes || (standardOnly.has(f.name) ? ["standard"] : null);
+        const modeAttr = allowedModes ? ` data-ebook-modes="${allowedModes.join(",")}"` : "";
         return `<div class="${span}"${modeAttr}>`
         <label class="block text-xs font-medium text-slate-600 mb-1">${f.label}${req}</label>
         ${fieldControl(f)}
