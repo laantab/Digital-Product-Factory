@@ -49,7 +49,7 @@ const PRODUCT_TYPES = [
     fields: [
       { name: "ebook_title", label: "Ebook title", type: "text", required: true },
       { name: "author_brand", label: "Author name", type: "text", required: true, placeholder: "e.g. Jordan Lee" },
-      { name: "topic", label: "Topic / niche", type: "text", placeholder: "For standard ebooks" },
+      { name: "topic", label: "Topic / niche", type: "text", required: true },
       { name: "book_mode", label: "Book generator", type: "select", ownerOnly: true, default: "standard", options: [
         { value: "standard", label: "Standard ebook" },
         { value: "children", label: "Children's book" },
@@ -6383,8 +6383,10 @@ async function runProduct() {
   if (!factoryType) return toast("Pick a product type first", "error");
   const t = productType(factoryType);
   const fields = collectFactoryFields();
+  const storyMode = factoryType === "ebook" && ["children", "novel"].includes(fields.book_mode);
   const requiredMissing = t.fields.filter((f) =>
-    (f.required || (factoryType === "ebook" && f.name === "story_premise" && ["children", "novel"].includes(fields.book_mode))) &&
+    ((f.required && !(storyMode && f.name === "topic")) ||
+      (storyMode && f.name === "story_premise")) &&
     !(fields[f.name] || "").trim()
   );
   if (requiredMissing.length) return toast(`${requiredMissing[0].label} is required`, "error");
