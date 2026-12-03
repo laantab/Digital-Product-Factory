@@ -1824,7 +1824,11 @@ def validate_chapter(
         add("CHAPTER_TITLE_MISMATCH", f"expected {contract.title!r} got {parsed.title!r}", QUALITY_FAIL)
     if book and book.catalog_id in {"children", "novel"}:
         from services.ebook_story_modes import validate_story_chapter
-        for code, message, severity in validate_story_chapter(body, minimum_words=contract.min_useful_words):
+        for code, message, severity in validate_story_chapter(
+            body,
+            minimum_words=contract.min_useful_words,
+            children_content=book.catalog_id == "children",
+        ):
             add(code, message, QUALITY_FAIL if severity == "fail" else QUALITY_NEEDS_CORRECTION)
         for residue in template_residue(body):
             add("TEMPLATE_RESIDUE", f"Unfinished template text left in the chapter: {residue}", QUALITY_NEEDS_CORRECTION)
