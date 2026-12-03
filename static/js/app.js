@@ -49,7 +49,7 @@ const PRODUCT_TYPES = [
     fields: [
       { name: "ebook_title", label: "Ebook title", type: "text", required: true },
       { name: "author_brand", label: "Author name", type: "text", required: true, placeholder: "e.g. Jordan Lee" },
-      { name: "topic", label: "Topic / niche", type: "text", required: true },
+      { name: "topic", label: "Topic / niche", type: "text", placeholder: "For standard ebooks" },
       { name: "book_mode", label: "Book generator", type: "select", ownerOnly: true, default: "standard", options: [
         { value: "standard", label: "Standard ebook" },
         { value: "children", label: "Children's book" },
