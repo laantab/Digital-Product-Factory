@@ -26,6 +26,14 @@ def story_profile(data: dict | None) -> dict[str, Any]:
         "setting": str(fields.get("story_setting") or ""),
         "theme": str(fields.get("story_theme") or ""),
         "illustration_style": str(fields.get("illustration_style") or ""),
+        "personalized": (
+            mode == "children"
+            and str(fields.get("personalized_story") or "No").strip().lower() in {"yes", "true", "1"}
+        ),
+        "child_name": str(fields.get("child_protagonist_name") or "").strip(),
+        "child_pronouns": str(fields.get("child_pronouns") or "").strip(),
+        "child_appearance": str(fields.get("child_appearance") or "").strip(),
+        "child_interests": str(fields.get("child_interests") or "").strip(),
         "genre": str(fields.get("novel_genre") or "other"),
         "novel_audience": str(fields.get("novel_audience") or "adult"),
         "pov": str(fields.get("narrative_pov") or "third person limited"),
@@ -40,6 +48,20 @@ def story_prompt(data: dict | None, chapter_title: str = "") -> str:
     if p["mode"] == "children":
         format_name = "illustrated picture book" if p["format"] == "picture_book" else "early reader / chapter book"
         minimum = "Use concise read-aloud prose, concrete sensory details, a clear scene goal, and a satisfying page-turn ending. Keep vocabulary and emotional complexity suitable for ages " + p["age_band"] + "."
+        personalized = ""
+        if p["personalized"] and p["child_name"]:
+            visual_traits = p["child_appearance"] or "Use a warm, age-appropriate appearance chosen by the parent."
+            interests = p["child_interests"] or "No specific interests were supplied; do not invent personal facts."
+            pronouns = p["child_pronouns"] or "Use the child's name or neutral language."
+            personalized = (
+                f"\nPERSONALIZED CHILD PROTAGONIST: {p['child_name']} (pronouns: {pronouns}). "
+                "Make this child the central, active hero who makes meaningful choices and helps move "
+                "the story forward.\nCHILD CHARACTER VISUAL ANCHOR: " + visual_traits +
+                ". Keep these supplied traits stable in every scene and any illustration description. "
+                "Use only the supplied interests (" + interests + "); do not invent private or identifying "
+                "facts such as a school, address, exact birth date, or contact details. Treat the character "
+                "as a fictional story version, not a source of real-world claims about the child.\n"
+            )
         return (
             f"GENRE: Children's {format_name}.\n"
             f"AGE BAND: {p['age_band']}.\nSTORY PREMISE: {p['premise']}\n"
@@ -47,7 +69,7 @@ def story_prompt(data: dict | None, chapter_title: str = "") -> str:
             f"SETTING: {p['setting'] or 'Use the approved story bible consistently.'}\n"
             f"THEME: {p['theme'] or 'A hopeful, age-appropriate emotional arc.'}\n"
             f"ILLUSTRATION STYLE: {p['illustration_style'] or 'Keep visual descriptions consistent and easy to illustrate.'}\n"
-            f"SCENE: {chapter_title}\n{minimum}\n"
+            f"{personalized}SCENE: {chapter_title}\n{minimum}\n"
             "Maintain the same names, appearance, relationships, and established facts in every scene. "
             "Use original characters and wording. Keep danger non-graphic, resolve distress with care, "
             "and exclude sexual content, slurs, graphic violence, and instructions for dangerous acts. "
