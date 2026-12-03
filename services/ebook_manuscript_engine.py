@@ -890,6 +890,57 @@ def build_book_contract(data: dict | None) -> BookContract:
     stored = approved_outline_chapters(data)
     remapped = remap_outline_purposes(stored, previous_outline=None)
     titles = [c["title"] for c in remapped]
+    from services.ebook_story_modes import story_profile, story_book_bounds, story_chapter_minimum
+    story = story_profile(data)
+    if story["mode"] in {"children", "novel"}:
+        book_min, book_max = story_book_bounds(data)
+        chapter_min = story_chapter_minimum(data)
+        target = max(chapter_min, round(book_min / max(len(remapped), 1)))
+        chapters = [
+            ChapterContract(
+                order=int(item["order"]),
+                title=item["title"],
+                purpose=str(item.get("purpose") or "Advance the approved story arc."),
+                reader_questions=[],
+                required_facts=[],
+                required_citations=[],
+                required_examples=[],
+                required_table="",
+                required_workflow="",
+                required_checklist="",
+                min_useful_words=chapter_min,
+                target_words=target,
+                prohibited_repetition=[],
+                prohibited_claims=[],
+                acceptance_criteria=["Honor the approved story beat and continuity."],
+            )
+            for item in remapped
+        ]
+        return BookContract(
+            title=str(data.get("title") or ws.get("topic") or ""),
+            subtitle=str(data.get("subtitle") or ""),
+            author=str(ws.get("author") or data.get("author_brand") or ""),
+            audience=str(ws.get("audience") or data.get("audience") or ""),
+            primary_outcome=str(ws.get("outcome") or data.get("reader_promise") or ""),
+            approved_outline=remapped,
+            research_brief=_research_brief_text(data),
+            citations=[],
+            editorial_rules=list(ws.get("editorial_rules_locked") or []),
+            target_word_min=book_min,
+            target_word_max=book_max,
+            required_tables=[],
+            required_comparisons=[],
+            required_examples=[],
+            required_workflows=[],
+            required_checklists=[],
+            prohibited_filler=sorted(GENERIC_FILLER_PHRASES),
+            prohibited_unsupported_claims=[],
+            front_matter=["title", "subtitle", "author"],
+            back_matter=[],
+            chapters=chapters,
+            outline_digest=_outline_digest_from_data(data),
+            catalog_id=story["mode"],
+        )
     catalog = event_photo_catalog_by_title()
     use_catalog = uses_event_photo_catalog(titles)
 
@@ -1140,6 +1191,27 @@ def format_unresolved_findings_for_prompt(findings: list[str]) -> list[str]:
 
 
 def chapter_contract_prompt(book: BookContract, chapter: ChapterContract) -> str:
+    if book.catalog_id in {"children", "novel"}:
+        from services.ebook_story_modes import story_prompt
+        story_data = {
+            "fields": {},
+            "book_mode": book.catalog_id,
+            "title": book.title,
+            "author_brand": book.author,
+            "audience": book.audience,
+        }
+        profile = dict(getattr(book, "story_profile", {}) or {})
+        story_data["fields"] = profile
+        story_data["fields"].setdefault("book_mode", book.catalog_id)
+        story_data["fields"].setdefault("story_premise", book.primary_outcome)
+        story_data["fields"].setdefault("novel_genre", profile.get("novel_genre", "other"))
+        base = story_prompt(story_data, chapter.title)
+        return (
+            f"BOOK TITLE: {book.title}\\nAUTHOR: {book.author}\\n"
+            f"APPROVED CHAPTER PURPOSE: {chapter.purpose}\\n"
+            f"{base}\\nUse exactly '## {chapter.title}' as the heading. "
+            "Write only this chapter, in original prose. Do not add other chapters or back matter."
+        )
     lines = [
         f"BOOK TITLE: {book.title}",
         f"SUBTITLE: {book.subtitle}",
@@ -1736,6 +1808,13 @@ def validate_chapter(
 
     if normalize_chapter_title(parsed.title) != normalize_chapter_title(contract.title):
         add("CHAPTER_TITLE_MISMATCH", f"expected {contract.title!r} got {parsed.title!r}", QUALITY_FAIL)
+    if book and book.catalog_id in {"children", "novel"}:
+        from services.ebook_story_modes import validate_story_chapter
+        for code, message, severity in validate_story_chapter(body, minimum_words=contract.min_useful_words):
+            add(code, message, QUALITY_FAIL if severity == "fail" else QUALITY_NEEDS_CORRECTION)
+        for residue in template_residue(body):
+            add("TEMPLATE_RESIDUE", f"Unfinished template text left in the chapter: {residue}", QUALITY_NEEDS_CORRECTION)
+        return findings
     wc = word_count(body)
     if wc < contract.min_useful_words:
         add(
@@ -1861,6 +1940,7 @@ def validate_manuscript_quality(
         token_outline_digest=book.outline_digest,
     )
     front, chapters, back = split_front_chapters_back(md)
+    story_mode = book.catalog_id in {"children", "novel"}
     result = QualityResult(
         status=QUALITY_PASS,
         word_count=word_count(md),
@@ -1936,7 +2016,7 @@ def validate_manuscript_quality(
     result.findings.extend(chapter_findings)
 
     back_l = (back or "").lower()
-    if "disclaimer" not in back_l and "**disclaimer**" not in (md or "").lower():
+    if not story_mode and "disclaimer" not in back_l and "**disclaimer**" not in (md or "").lower():
         result.findings.append(
             ChapterFinding(0, "", "MISSING_DISCLAIMER", "Disclaimer must appear as unnumbered back matter", QUALITY_NEEDS_CORRECTION)
         )
@@ -1945,7 +2025,7 @@ def validate_manuscript_quality(
     # missing (v1.4.1).
     _ref_words = ("source", "reference", "bibliography", "further reading")
     _md_l = (md or "").lower()
-    if not any(w in back_l for w in _ref_words) and not any(
+    if not story_mode and not any(w in back_l for w in _ref_words) and not any(
         f"**{w}s**" in _md_l or f"## {w}s" in _md_l for w in ("source", "reference")
     ):
         result.findings.append(
@@ -2004,7 +2084,7 @@ def validate_manuscript_quality(
         result.status = QUALITY_NEEDS_CORRECTION
     else:
         # Guard: empty or tiny books cannot pass even if somehow finding-free.
-        if result.word_count < 2500 or not book.chapters:
+        if result.word_count < (book.target_word_min if story_mode else 2500) or not book.chapters:
             result.status = QUALITY_NEEDS_CORRECTION
             result.findings.append(
                 ChapterFinding(0, "", "THIN_MANUSCRIPT", "Manuscript is too thin to be professionally useful", QUALITY_NEEDS_CORRECTION)
