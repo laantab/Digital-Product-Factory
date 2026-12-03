@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PublishLite — Catalog Vault & Reader Traffic Engine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; background: #f8fafc; }
+  .btn { display:inline-flex; align-items:center; gap:.4rem; padding:.5rem .85rem; border-radius:.75rem; font-size:.8125rem; font-weight:600; border:1px solid #e2e8f0; background:#fff; color:#334155; cursor:pointer; transition:background .15s, border-color .15s; white-space:nowrap; }
+  .btn:hover { background:#f1f5f9; border-color:#cbd5e1; }
+  .btn-primary { background:#4f46e5; border-color:#4f46e5; color:#fff; }
+  .btn-primary:hover { background:#4338ca; border-color:#4338ca; }
+  .btn-sm { padding:.35rem .6rem; font-size:.75rem; border-radius:.6rem; }
+  .field { width:100%; border:1px solid #e2e8f0; border-radius:.75rem; padding:.55rem .75rem; font-size:.875rem; background:#fff; color:#0f172a; }
+  .field:focus { outline:2px solid #c7d2fe; border-color:#4f46e5; }
+  @media (min-width:768px) { .field.grow { flex:1 1 0; width:auto; min-width:0; } .field.fmt { flex:none; width:14rem; } }
+  .lbl { display:block; font-size:.75rem; font-weight:600; color:#475569; margin-bottom:.3rem; }
+  .toast { animation: toastIn .25s ease-out; }
+  @keyframes toastIn { from { opacity:0; transform:translateY(8px);} to { opacity:1; transform:none; } }
+  @media (prefers-reduced-motion: reduce) { .toast { animation:none; } }
+  .clamp3 { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+</style>
+<style id="rpStyle"></style>
+</head>
+<body class="text-slate-800">
+
+<!-- HEADER -->
+<header class="bg-white border-b border-slate-200">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col lg:flex-row lg:items-center gap-4">
+    <div class="flex-1 min-w-0">
+      <div class="flex items-center gap-2 flex-wrap">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-extrabold">P</div>
+        <h1 class="text-xl font-extrabold tracking-tight text-slate-900">PublishLite</h1>
+        <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">Traffic &amp; Catalog Hub</span>
+      </div>
+      <p class="text-xs text-slate-500 mt-1">Digital Product Factory companion • Turn every book into a reader pipeline</p>
+      <p class="text-xs text-indigo-600 font-semibold mt-1">Tip: drop a ZIP, EPUB or royalty CSV anywhere on this page.</p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <label class="btn" title="Add sales and royalties from a store report">
+        <input id="csvInput" type="file" accept=".csv,.tsv,.txt" class="hidden">Sync Royalty CSV
+      </label>
+      <label class="btn" title="Import a Digital Product Factory ZIP package or an EPUB book file">
+        <input id="zipInput" type="file" accept=".zip,.epub" class="hidden">Import Factory ZIP / EPUB
+      </label>
+      <button class="btn" data-action="open-paste">Paste Text</button>
+      <button class="btn" data-action="export">Export</button>
+      <label class="btn" title="Restore from a .json backup">
+        <input id="jsonInput" type="file" accept=".json" class="hidden">Import
+      </label>
+      <button class="btn btn-primary" data-action="add">+ Add New Book</button>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+  <!-- SUMMARY -->
+  <section id="stats" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4"></section>
+
+  <!-- OUTLETS STRIP -->
+  <section class="rounded-2xl p-5 text-white" style="background:linear-gradient(120deg,#0f172a,#312e81 60%,#4f46e5)">
+    <div class="flex flex-col md:flex-row md:items-center gap-3">
+      <div class="md:w-56 shrink-0">
+        <h2 class="font-bold">Direct Publishing &amp; Traffic Outlets</h2>
+        <p class="text-xs text-indigo-200">Quick-launch every portal beyond Amazon KDP.</p>
+      </div>
+      <div id="outletStrip" class="flex flex-wrap gap-2"></div>
+    </div>
+  </section>
+
+  <!-- FILTERS -->
+  <section class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+    <div class="flex flex-col md:flex-row gap-3">
+      <input id="search" class="field grow" type="search" placeholder="Search title, subtitle, hook, audience or series…" aria-label="Search books">
+      <select id="formatFilter" class="field fmt" aria-label="Filter by format"></select>
+      <button class="btn" data-action="reset-stats">Reset All Stats to Zero</button>
+      <button class="btn" data-action="restore-samples">Restore Sample Books</button>
+    </div>
+    <div id="pills" class="flex gap-2 overflow-x-auto pb-1"></div>
+  </section>
+
+  <!-- GRID -->
+  <section id="grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5"></section>
+</main>
+
+<!-- MODAL -->
+<div id="modal" class="hidden fixed inset-0 z-40 bg-slate-900/50 p-3 sm:p-6 overflow-y-auto" data-action="backdrop">
+  <div id="modalBox" class="bg-white rounded-2xl shadow-xl mx-auto my-4 max-w-2xl" role="dialog" aria-modal="true"></div>
+</div>
+
+<!-- CONFIRM -->
+<div id="confirm" class="hidden fixed inset-0 z-50 bg-slate-900/50 p-4 flex items-center justify-center">
+  <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-5" role="alertdialog" aria-modal="true">
+    <p id="confirmMsg" class="text-sm text-slate-700"></p>
+    <div class="flex justify-end gap-2 mt-4">
+      <button class="btn" data-action="confirm-no">Cancel</button>
+      <button id="confirmYes" class="btn btn-primary" data-action="confirm-yes">Yes</button>
+    </div>
+  </div>
+</div>
+
+<div id="dropHint" class="hidden fixed inset-0 z-[55] pointer-events-none flex items-center justify-center" style="background:rgba(79,70,229,.15);border:4px dashed #4f46e5"><div class="bg-white rounded-2xl shadow-xl px-8 py-6 text-lg font-bold text-indigo-700">Drop your ZIP, EPUB, CSV or backup file</div></div>
+
+<!-- TOASTS -->
+<div id="toasts" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 items-end pointer-events-none" aria-live="polite"></div>
+
+<script>
+/* ========== constants ========== */
+const KEY = 'publishlite_catalog_v2';
+const OUTLETS = [
+  { id:'kdp',        name:'Amazon KDP',        url:'https://kdp.amazon.com' },
+  { id:'gplay',      name:'Google Play Books', url:'https://play.google.com/books/publish' },
+  { id:'d2d',        name:'Draft2Digital',     url:'https://www.draft2digital.com' },
+  { id:'ingram',     name:'IngramSpark',       url:'https://www.ingramspark.com' },
+  { id:'lulu',       name:'Lulu',              url:'https://www.lulu.com' },
+  { id:'etsy',       name:'Etsy / Direct',     url:'https://www.etsy.com/sell' },
+  { id:'bookfunnel', name:'BookFunnel',        url:'https://bookfunnel.com' }
+];
+const FORMATS = ['Print-at-Home PDF', 'Paperback', 'Digital Bundle', 'Personalized Book'];
+const THEMES = {
+  indigo:  ['#4f46e5', '#3730a3'],
+  emerald: ['#10b981', '#047857'],
+  amber:   ['#f59e0b', '#b45309'],
+  rose:    ['#f43f5e', '#be123c'],
+  sky:     ['#0ea5e9', '#0369a1'],
+  violet:  ['#8b5cf6', '#6d28d9']
+};
+const FIELDS = ['title','subtitle','format','series','audience','price','hook','link','bonus','snippet'];
+
+/* ========== helpers ========== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = v => Math.max(0, Math.round(Number(v) || 0));
+const money = n => '$' + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const uid = () => 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const grad = t => { const c = THEMES[t] || THEMES.indigo; return 'linear-gradient(135deg,' + c[0] + ',' + c[1] + ')'; };
+const normTitle = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+function safeUrl(u) {
+  u = String(u || '').trim();
+  if (!u) return '';
+  if (/^https?:\/\//i.test(u)) return u;
+  if (/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(u)) return 'https://' + u;
+  return '';
+}
+function normFormat(f) {
+  const s = String(f || '').toLowerCase();
+  if (FORMATS.some(x => x.toLowerCase() === s)) return FORMATS.find(x => x.toLowerCase() === s);
+  if (/personal/.test(s)) return 'Personalized Book';
+  if (/paperback|print book|hardcover/.test(s)) return 'Paperback';
+  if (/pdf|print-at-home|printable/.test(s)) return 'Print-at-Home PDF';
+  return 'Digital Bundle';
+}
+function normBook(o) {
+  o = o || {};
+  const outlets = {};
+  OUTLETS.forEach(x => {
+    const v = (o.outlets || {})[x.id] || {};
+    outlets[x.id] = { status: ['none','submitted','live'].includes(v.status) ? v.status : 'none', url: String(v.url || '') };
+  });
+  const b = { id: o.id ? String(o.id) : uid() };
+  FIELDS.forEach(k => b[k] = String(o[k] == null ? '' : o[k]).trim());
+  b.title = b.title || 'Untitled Book';
+  b.format = normFormat(b.format);
+  b.theme = THEMES[o.theme] ? o.theme : 'indigo';
+  b.clicks = num(o.clicks); b.leads = num(o.leads); b.sales = num(o.sales);
+  b.royalties = Math.round((Number(o.royalties) || 0) * 100) / 100;
+  b.outlets = outlets;
+  return b;
+}
+function sampleBooks() {
+  return [normBook({
+    title: 'Partnering with Schools in the Digital Age',
+    subtitle: 'A practical guide for families and educators',
+    format: 'Digital Bundle',
+    series: 'Digital Age Series',
+    audience: 'Parents, teachers & school leaders',
+    price: '$12.99',
+    hook: 'A plain-spoken guide to working with your child’s school on technology, online safety and learning, so home and classroom pull in the same direction.',
+    link: '',
+    bonus: 'Free printable Parent–School Tech Checklist (sample bonus: edit to match your real offer)',
+    snippet: '',
+    theme: 'indigo',
+    outlets: { d2d: { status: 'submitted', url: '' }, gplay: { status: 'submitted', url: '' } }
+  })];
+}
+
+/* ========== state ========== */
+let books = [];
+let view = { q: '', format: '', series: '' };
+let dl = null;           // downloads capability, when the page is hosted on claude.ai
+let confirmFn = null;
+
+function load() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (raw && Array.isArray(raw.books)) { books = raw.books.map(normBook); return; }
+  } catch (e) {}
+  books = sampleBooks();
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify({ version: 2, savedAt: new Date().toISOString(), books })); } catch (e) {}
+}
+
+/* ========== toasts / confirm / modal ========== */
+function toast(msg, type) {
+  const colors = { ok: '#10b981', warn: '#f59e0b', err: '#e11d48', info: '#4f46e5' };
+  const el = document.createElement('div');
+  el.className = 'toast pointer-events-auto bg-white border border-slate-200 shadow-lg rounded-xl px-4 py-3 text-sm text-slate-700 max-w-xs flex gap-2 items-start';
+  el.innerHTML = '<span style="width:8px;height:8px;border-radius:99px;margin-top:6px;flex:none;background:' + (colors[type] || colors.info) + '"></span><span></span>';
+  el.lastChild.textContent = msg;
+  $('#toasts').appendChild(el);
+  setTimeout(() => el.remove(), 4200);
+}
+function confirmBox(msg, yesLabel, fn) {
+  $('#confirmMsg').textContent = msg;
+  $('#confirmYes').textContent = yesLabel || 'Yes';
+  confirmFn = fn;
+  $('#confirm').classList.remove('hidden');
+}
+function openModal(html, wide) {
+  const box = $('#modalBox');
+  box.className = 'bg-white rounded-2xl shadow-xl mx-auto my-4 ' + (wide ? 'max-w-4xl' : 'max-w-2xl');
+  box.innerHTML = html;
+  $('#modal').classList.remove('hidden');
+  $('#modal').scrollTop = 0;
+}
+function closeModal() { $('#modal').classList.add('hidden'); $('#modalBox').innerHTML = ''; }
+function modalHead(title, sub) {
+  return '<div class="flex items-start justify-between gap-3 p-5 border-b border-slate-200">' +
+    '<div><h2 class="text-lg font-bold text-slate-900">' + esc(title) + '</h2>' +
+    (sub ? '<p class="text-xs text-slate-500 mt-0.5">' + esc(sub) + '</p>' : '') + '</div>' +
+    '<button class="btn btn-sm" data-action="close-modal" aria-label="Close">✕</button></div>';
+}
+
+async function copyText(text, label) {
+  label = label || 'Text';
+  try { await navigator.clipboard.writeText(text); toast(label + ' copied', 'ok'); }
+  catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (_) {}
+    ta.remove();
+    toast(ok ? label + ' copied' : 'Copy was blocked. Select the text and copy it by hand.', ok ? 'ok' : 'err');
+  }
+}
+async function saveFile(filename, text, mime) {
+  if (dl) {
+    try { await dl.save({ filename, data: text }); toast('Saved ' + filename, 'ok'); return; }
+    catch (err) {
+      if (err && err.code === 'declined') { toast('Download cancelled', 'warn'); return; }
+      if (err && err.code === 'rate_limited') { toast('A download prompt is already open. Try again in a moment.', 'warn'); return; }
+    }
+  }
+  try {
+    const url = URL.createObjectURL(new Blob([text], { type: mime }));
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
+    toast('Downloading ' + filename, 'ok');
+  } catch (e) { toast('Download is not available in this view', 'err'); }
+}
+
+/* ========== derived data ========== */
+const liveOutlets = b => OUTLETS.filter(o => b.outlets[o.id].status === 'live');
+const pendingOutlets = b => OUTLETS.filter(o => b.outlets[o.id].status === 'submitted');
+function buyLink(b) {
+  const main = safeUrl(b.link);
+  if (main) return main;
+  for (const o of liveOutlets(b)) { const u = safeUrl(b.outlets[o.id].url); if (u) return u; }
+  return '';
+}
+function related(b) {
+  const others = books.filter(x => x.id !== b.id);
+  const same = others.filter(x => b.series && x.series === b.series);
+  return same.concat(others.filter(x => !same.includes(x))).slice(0, 3);
+}
+function filtered() {
+  const q = view.q.trim().toLowerCase();
+  return books.filter(b => {
+    if (view.format && b.format !== view.format) return false;
+    if (view.series && b.series !== view.series) return false;
+    if (!q) return true;
+    return [b.title, b.subtitle, b.hook, b.audience, b.series].join(' ').toLowerCase().includes(q);
+  });
+}
+
+/* ========== copy generators ========== */
+function fullTitle(b) { return b.title + (b.subtitle ? ': ' + b.subtitle : ''); }
+function linkOrPlaceholder(b) { return buyLink(b) || '[add your store link]'; }
+function snippetText(b) {
+  if (b.snippet) return b.snippet;
+  return '📚 ' + fullTitle(b) + '\n\n' + (b.hook || 'A new title from our catalog.') +
+    (b.audience ? '\n\nPerfect for: ' + b.audience : '') +
+    (b.bonus ? '\n🎁 Bonus: ' + b.bonus : '') +
+    '\n\n👉 ' + linkOrPlaceholder(b);
+}
+function promoText(b) {
+  const stores = liveOutlets(b).map(o => o.name).join(', ');
+  return fullTitle(b) + '\n\n' + (b.hook || '') +
+    (b.price ? '\n\nPrice: ' + b.price : '') +
+    (b.bonus ? '\nReader bonus: ' + b.bonus : '') +
+    (stores ? '\nAvailable at: ' + stores : '') +
+    '\n\nGet it here: ' + linkOrPlaceholder(b);
+}
+function backPage(b) {
+  const rel = related(b);
+  let t = '══════════════════════════════\n   MORE FROM OUR CATALOG\n══════════════════════════════\n\n';
+  t += 'Thank you for reading ' + b.title + '.\n\n';
+  if (b.bonus) t += 'YOUR READER BONUS\n' + b.bonus + '\nClaim it here: ' + linkOrPlaceholder(b) + '\n\n';
+  if (rel.length) {
+    t += 'YOU MAY ALSO ENJOY\n';
+    rel.forEach(r => {
+      t += '\n• ' + fullTitle(r) + '\n' + (r.hook ? '  ' + r.hook + '\n' : '') + (buyLink(r) ? '  ' + buyLink(r) + '\n' : '');
+    });
+    t += '\n';
+  }
+  t += 'Browse the full catalog: ' + linkOrPlaceholder(b) + '\n\n';
+  t += 'Enjoyed this book? A short review helps other readers find it.';
+  return t;
+}
+function marketingPack(b) {
+  const aud = b.audience || 'readers';
+  let t = '── GOOGLE PLAY BOOKS — SEO DESCRIPTION ──\n';
+  t += fullTitle(b) + '\n\n' + (b.hook || '') + '\n\n';
+  t += 'Written for ' + aud + ', this ' + b.format.toLowerCase() + (b.series ? ' from the ' + b.series + ' collection' : '') + ' gives you clear, usable guidance you can put to work right away.\n';
+  if (b.bonus) t += '\nIncludes a reader bonus: ' + b.bonus + '.\n';
+  t += '\n\n── ETSY / DIRECT — PRINTABLE LISTING HOOK ──\n';
+  t += b.title + ' | ' + b.format + (b.series ? ' | ' + b.series : '') + ' | Instant Download\n\n';
+  t += (b.hook || '') + '\n\n';
+  t += '✔ Made for ' + aud + '\n✔ ' + b.format + ', ready to use today\n' + (b.bonus ? '✔ Bonus included: ' + b.bonus + '\n' : '') + (b.price ? '✔ ' + b.price + '\n' : '');
+  t += '\n\n── BOOKFUNNEL / STORYORIGIN — NEWSLETTER SWAP BLURB ──\n';
+  t += fullTitle(b) + '\n' + (b.hook || '') + (b.bonus ? ' Plus a free bonus: ' + b.bonus + '.' : '') + '\nGrab your copy: ' + linkOrPlaceholder(b);
+  return t;
+}
+function emailText(b) {
+  let t = 'Subject: New for ' + (b.audience || 'you') + ': ' + b.title + '\n\n';
+  t += 'Hi there,\n\n';
+  t += 'I want to put one book in front of you this week: ' + fullTitle(b) + '.\n\n';
+  t += (b.hook || '') + '\n\n';
+  if (b.bonus) t += 'Every copy comes with a bonus: ' + b.bonus + '.\n\n';
+  if (b.price) t += 'Price: ' + b.price + '\n';
+  t += 'Get your copy here: ' + linkOrPlaceholder(b) + '\n\n';
+  const stores = liveOutlets(b).map(o => o.name).join(', ');
+  if (stores) t += 'Also available at: ' + stores + '\n\n';
+  t += 'Thanks for reading,\n[Your name]';
+  return t;
+}
+
+/* ========== render: top sections ========== */
+function renderStats() {
+  const sum = k => books.reduce((n, b) => n + (Number(b[k]) || 0), 0);
+  const cards = [
+    ['Total Books', books.length, 'active in vault', '#4f46e5'],
+    ['Total Link Clicks', sum('clicks'), 'reader page visits', '#0ea5e9'],
+    ['Freebie / Lead Signups', sum('leads'), 'bonus claims logged', '#f59e0b'],
+    ['Sales / Downloads', sum('sales'), 'units sold across stores', '#10b981'],
+    ['Synced Royalties ($)', money(sum('royalties')), 'from CSV imports', '#10b981']
+  ];
+  $('#stats').innerHTML = cards.map(c =>
+    '<div class="bg-white border border-slate-200 rounded-2xl p-4">' +
+      '<div class="flex items-center gap-2"><span style="width:8px;height:8px;border-radius:99px;background:' + c[3] + '"></span>' +
+      '<p class="text-xs font-semibold text-slate-500">' + c[0] + '</p></div>' +
+      '<p class="text-2xl font-extrabold text-slate-900 mt-2">' + esc(typeof c[1] === 'number' ? c[1].toLocaleString('en-US') : c[1]) + '</p>' +
+      '<p class="text-[11px] text-slate-400 mt-0.5">' + c[2] + '</p></div>').join('');
+}
+function renderStrip() {
+  $('#outletStrip').innerHTML = OUTLETS.map(o =>
+    '<a href="' + o.url + '" target="_blank" rel="noopener" class="text-xs font-semibold px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 transition">' + esc(o.name) + ' ↗</a>').join('');
+}
+function renderFilters() {
+  $('#formatFilter').innerHTML = '<option value="">All Formats</option>' +
+    FORMATS.map(f => '<option' + (view.format === f ? ' selected' : '') + '>' + f + '</option>').join('');
+  const series = [...new Set(books.map(b => b.series).filter(Boolean))].sort();
+  if (view.series && !series.includes(view.series)) view.series = '';
+  const pill = (label, val) => {
+    const on = view.series === val;
+    return '<button data-action="pill" data-series="' + esc(val) + '" class="shrink-0 text-xs font-semibold px-3 py-1.5 rounded-full border ' +
+      (on ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50') + '">' + esc(label) + '</button>';
+  };
+  $('#pills').innerHTML = pill('All Series', '') + series.map(s => pill(s, s)).join('');
+}
+
+/* ========== render: grid ========== */
+function cardHtml(b) {
+  const live = liveOutlets(b), pend = pendingOutlets(b);
+  const pct = Math.round(live.length / OUTLETS.length * 100);
+  const id = esc(b.id);
+  const stat = (label, val) => '<div class="text-center"><p class="text-sm font-bold text-slate-900">' + esc(val) + '</p><p class="text-[10px] uppercase tracking-wide text-slate-400">' + label + '</p></div>';
+  return '<article class="bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col">' +
+    '<div class="p-5 text-white" style="background:' + grad(b.theme) + '">' +
+      '<div class="flex items-center justify-between gap-2">' +
+        '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white/20">' + esc(b.series || 'Standalone') + '</span>' +
+        '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-black/20">' + esc(b.format) + '</span>' +
+      '</div>' +
+      '<h3 class="text-lg font-extrabold leading-snug mt-3">' + esc(b.title) + '</h3>' +
+      (b.subtitle ? '<p class="text-sm text-white/85 mt-1">' + esc(b.subtitle) + '</p>' : '') +
+    '</div>' +
+    '<div class="p-5 flex-1 flex flex-col gap-4">' +
+      '<div class="flex items-center justify-between gap-2">' +
+        '<span class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-slate-100 text-slate-600">' + esc(b.audience || 'General readers') + '</span>' +
+        '<span class="text-sm font-bold text-slate-900">' + esc(b.price || '—') + '</span>' +
+      '</div>' +
+      '<p class="text-sm text-slate-600 clamp3">' + esc(b.hook || 'No reader hook yet. Edit this book to add one.') + '</p>' +
+      '<div class="border border-slate-200 rounded-xl p-3">' +
+        '<div class="flex items-center justify-between"><p class="text-xs font-bold text-slate-700">Distribution Reach</p><p class="text-xs text-slate-500">' + live.length + ' of ' + OUTLETS.length + ' live</p></div>' +
+        '<div class="h-2 bg-slate-100 rounded-full mt-2 overflow-hidden"><div class="h-full rounded-full" style="width:' + pct + '%;background:#10b981"></div></div>' +
+        '<div class="flex flex-wrap gap-1.5 mt-2.5">' +
+          live.map(o => '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100">✓ Live · ' + esc(o.name) + '</span>').join('') +
+          pend.map(o => '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-100">⏳ Pending · ' + esc(o.name) + '</span>').join('') +
+          '<button data-action="outlets" data-id="' + id + '" class="text-[11px] font-semibold px-2 py-0.5 rounded-full border border-dashed border-slate-300 text-slate-500 hover:bg-slate-50">+ Assign Outlets</button>' +
+        '</div>' +
+      '</div>' +
+      (b.bonus ? '<div class="rounded-xl p-3 border border-amber-200 bg-amber-50"><span class="text-[10px] font-extrabold tracking-wider text-amber-700">BONUS</span><p class="text-xs text-amber-900 mt-0.5">' + esc(b.bonus) + '</p></div>' : '') +
+      '<div class="bg-slate-50 rounded-xl p-3 mt-auto">' +
+        '<div class="grid grid-cols-4 gap-2">' + stat('Clicks', b.clicks) + stat('Leads', b.leads) + stat('Sales', b.sales) + stat('Royalties', money(b.royalties)) + '</div>' +
+        '<div class="grid grid-cols-3 gap-2 mt-3">' +
+          '<button class="btn btn-sm justify-center" data-action="inc" data-k="clicks" data-id="' + id + '">+Click</button>' +
+          '<button class="btn btn-sm justify-center" data-action="inc" data-k="leads" data-id="' + id + '">+Lead</button>' +
+          '<button class="btn btn-sm justify-center" data-action="inc" data-k="sales" data-id="' + id + '">+Sale</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="px-5 py-3 border-t border-slate-200 flex flex-wrap gap-1.5">' +
+      '<button class="btn btn-sm btn-primary" data-action="reader" data-id="' + id + '">Reader Page</button>' +
+      '<button class="btn btn-sm" data-action="outlets" data-id="' + id + '">Outlets (' + live.length + '/' + OUTLETS.length + ')</button>' +
+      '<button class="btn btn-sm" data-action="promo" data-id="' + id + '">Promo Kit</button>' +
+      '<button class="btn btn-sm" data-action="copy-snippet" data-id="' + id + '">Copy Snippet</button>' +
+      '<button class="btn btn-sm" data-action="edit" data-id="' + id + '">Edit</button>' +
+      '<button class="btn btn-sm" style="color:#be123c" data-action="delete" data-id="' + id + '">Delete</button>' +
+    '</div></article>';
+}
+function renderGrid() {
+  const list = filtered();
+  if (!list.length) {
+    $('#grid').innerHTML = '<div class="col-span-full bg-white border border-dashed border-slate-300 rounded-2xl p-10 text-center">' +
+      '<p class="font-semibold text-slate-700">' + (books.length ? 'No books match your search or filters.' : 'Your vault is empty.') + '</p>' +
+      '<p class="text-sm text-slate-500 mt-1">' + (books.length ? 'Clear the search or pick another series.' : 'Add your first book to start tracking traffic and royalties.') + '</p>' +
+      '<button class="btn btn-primary mt-4" data-action="add">+ Add New Book</button></div>';
+    return;
+  }
+  $('#grid').innerHTML = list.map(cardHtml).join('');
+}
+function render() { save(); renderStats(); renderFilters(); renderGrid(); }
+
+/* ========== book form ========== */
+function openBookForm(data, id, note) {
+  const b = data || {};
+  const v = k => esc(b[k] || '');
+  const fmt = normFormat(b.format || 'Digital Bundle');
+  const theme = THEMES[b.theme] ? b.theme : 'indigo';
+  openModal(modalHead(id ? 'Edit Book' : 'Add New Book', note || 'Everything here feeds the card, reader page and promo kit.') +
+    '<form id="bookForm" class="p-5 space-y-4">' +
+      '<input type="hidden" id="f_id" value="' + esc(id || '') + '">' +
+      '<div class="grid sm:grid-cols-2 gap-4">' +
+        '<div class="sm:col-span-2"><label class="lbl" for="f_title">Title *</label><input id="f_title" class="field" required value="' + v('title') + '"></div>' +
+        '<div class="sm:col-span-2"><label class="lbl" for="f_subtitle">Subtitle</label><input id="f_subtitle" class="field" value="' + v('subtitle') + '"></div>' +
+        '<div><label class="lbl" for="f_format">Format</label><select id="f_format" class="field">' + FORMATS.map(f => '<option' + (f === fmt ? ' selected' : '') + '>' + f + '</option>').join('') + '</select></div>' +
+        '<div><label class="lbl" for="f_series">Series / Category Tag</label><input id="f_series" class="field" value="' + v('series') + '"></div>' +
+        '<div><label class="lbl" for="f_audience">Target Reader &amp; Occasion</label><input id="f_audience" class="field" value="' + v('audience') + '"></div>' +
+        '<div><label class="lbl" for="f_price">Price / Offer Label</label><input id="f_price" class="field" placeholder="$12.99" value="' + v('price') + '"></div>' +
+        '<div class="sm:col-span-2"><label class="lbl" for="f_hook">Reader Hook (1–2 sentences)</label><textarea id="f_hook" class="field" rows="3">' + v('hook') + '</textarea></div>' +
+        '<div class="sm:col-span-2"><label class="lbl" for="f_link">Storefront / Buy Link</label><input id="f_link" class="field" placeholder="https://" value="' + v('link') + '"></div>' +
+        '<div class="sm:col-span-2"><label class="lbl" for="f_bonus">Freebie / Bonus Offer</label><input id="f_bonus" class="field" value="' + v('bonus') + '"></div>' +
+        '<div class="sm:col-span-2"><label class="lbl" for="f_snippet">Ready-to-Post Promo Snippet</label><textarea id="f_snippet" class="field" rows="3" placeholder="Leave blank and one is written for you.">' + v('snippet') + '</textarea></div>' +
+      '</div>' +
+      '<div><span class="lbl">Cover Theme Color</span><div class="flex flex-wrap gap-3">' +
+        Object.keys(THEMES).map(t =>
+          '<label class="flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer">' +
+          '<input type="radio" name="f_theme" value="' + t + '"' + (t === theme ? ' checked' : '') + '>' +
+          '<span style="width:28px;height:28px;border-radius:8px;background:' + grad(t) + '"></span>' + t[0].toUpperCase() + t.slice(1) + '</label>').join('') +
+      '</div></div>' +
+      '<div class="flex justify-end gap-2 pt-2 border-t border-slate-200">' +
+        '<button type="button" class="btn" data-action="close-modal">Cancel</button>' +
+        '<button type="submit" class="btn btn-primary">' + (id ? 'Save Changes' : 'Add to Catalog') + '</button>' +
+      '</div></form>');
+  const t = $('#f_title'); if (t) t.focus();
+}
+function submitBookForm() {
+  const g = k => $('#f_' + k).value.trim();
+  const title = g('title');
+  if (!title) { toast('Give the book a title first', 'warn'); return; }
+  const data = {};
+  FIELDS.forEach(k => data[k] = g(k));
+  const th = document.querySelector('input[name="f_theme"]:checked');
+  data.theme = th ? th.value : 'indigo';
+  const id = $('#f_id').value;
+  const existing = id && books.find(b => b.id === id);
+  if (existing) { Object.assign(existing, normBook(Object.assign({}, existing, data))); toast('Book updated', 'ok'); }
+  else { books.unshift(normBook(data)); toast('Book added to your catalog', 'ok'); }
+  closeModal(); render();
+}
+
+/* ========== paste importer ========== */
+const ALIASES = [
+  ['subtitle', /^sub[\s-]?title$/],
+  ['title',    /^(book |working )?title$/],
+  ['format',   /^(format|product type|type)$/],
+  ['series',   /^(series|category|genre|niche|series ?\/ ?category( tag)?)$/],
+  ['audience', /^(target )?(audience|reader|readers|market)( ?(&|and) ?occasion)?$/],
+  ['price',    /^(price|offer|list price|price ?\/ ?offer( label)?|price label)$/],
+  ['hook',     /^(reader )?hook$|^(description|blurb|pitch)$/],
+  ['bonus',    /^(bonus|freebie|lead magnet|reader bonus)( offer)?$|^freebie ?\/ ?bonus( offer)?$/],
+  ['snippet',  /^(ready-to-post )?(promo|social|pin|social ?\/ ?pin)( snippet| post| copy)?$|^snippet$/],
+  ['link',     /^(store|buy|storefront|purchase|product|storefront ?\/ ?buy)( link| url)?$|^(link|url)$/]
+];
+function keyFor(label) {
+  label = String(label).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_]+/g, ' ').toLowerCase().replace(/[*`#]/g, '').replace(/\s+/g, ' ').trim();
+  for (const [k, re] of ALIASES) if (re.test(label)) return k;
+  return null;
+}
+function parseMeta(text) {
+  const out = {}; let cur = null;
+  String(text || '').split(/\r?\n/).forEach(raw => {
+    const h = raw.match(/^\s*#\s+(.+)$/);
+    let line = raw.replace(/^\s*(?:[-*•>]+|\d+[.)])\s+/, '').replace(/\*\*|__/g, '').replace(/^#+\s*/, '').trim();
+    if (!line) return;
+    const m = line.match(/^([A-Za-z][A-Za-z \/&-]{1,40}?)\s*[:=]\s*(.*)$/);
+    if (m && !/^https?$/i.test(m[1])) {
+      const k = keyFor(m[1]);
+      if (k) { cur = k; out[k] = m[2].trim(); return; }
+      cur = null; return;
+    }
+    if (h && !out.title) { out.title = line; cur = null; return; }
+    if (cur) out[cur] = (out[cur] ? out[cur] + ' ' : '') + line;
+  });
+  Object.keys(out).forEach(k => out[k] = out[k].replace(/^["'“”]+|["'“”]+$/g, '').trim());
+  return out;
+}
+function fromLooseObject(o) {
+  if (!o || typeof o !== 'object') return null;
+  const res = {};
+  Object.keys(o).forEach(key => {
+    const v = o[key];
+    if (v == null || typeof v === 'object') return;
+    const k = FIELDS.includes(key) ? key : keyFor(key);
+    if (k && !res[k]) res[k] = String(v);
+  });
+  if (THEMES[o.theme]) res.theme = o.theme;
+  return res.title ? res : null;
+}
+function openPaste() {
+  openModal(modalHead('Quick-Import From Factory', 'Paste the metadata block from your Digital Product Factory. Lines like “Title: …” are picked up automatically.') +
+    '<div class="p-5 space-y-3">' +
+      '<textarea id="pasteBox" class="field font-mono" rows="12" placeholder="Title: My New Book&#10;Subtitle: …&#10;Format: Paperback&#10;Series: …&#10;Audience: …&#10;Price: $9.99&#10;Hook: …&#10;Bonus Offer: …&#10;Promo Snippet: …&#10;Store Link: https://…"></textarea>' +
+      '<div class="flex justify-end gap-2"><button class="btn" data-action="close-modal">Cancel</button>' +
+      '<button class="btn btn-primary" data-action="parse-paste">Parse &amp; Fill Book Form</button></div></div>');
+  $('#pasteBox').focus();
+}
+function parsePaste() {
+  const text = $('#pasteBox').value;
+  if (!text.trim()) { toast('Paste some text first', 'warn'); return; }
+  let m = null;
+  try { const j = JSON.parse(text); m = fromLooseObject(Array.isArray(j) ? j[0] : j); } catch (e) {}
+  if (!m) m = parseMeta(text);
+  const n = FIELDS.filter(k => m[k]).length;
+  if (!n) { toast('No fields found. Use lines like “Title: …”.', 'err'); return; }
+  openBookForm(m, null, 'Filled ' + n + ' field' + (n === 1 ? '' : 's') + ' from your pasted text. Check them, then add.');
+  toast('Parsed ' + n + ' field' + (n === 1 ? '' : 's'), 'ok');
+}
+
+/* ========== EPUB reader ========== */
+async function parseEpub(zip) {
+  const xml = t => new DOMParser().parseFromString(t, 'application/xml');
+  const c = xml(await zip.file('META-INF/container.xml').async('string'));
+  const rf = c.getElementsByTagName('rootfile')[0];
+  const f = rf && zip.file(rf.getAttribute('full-path'));
+  if (!f) return null;
+  const opf = xml(await f.async('string'));
+  const get = n => Array.from(opf.getElementsByTagNameNS('*', n)).map(e => e.textContent.trim()).filter(Boolean);
+  const titles = get('title');
+  let title = titles[0] || '', subtitle = titles[1] || '';
+  if (!subtitle && title.indexOf(': ') > 0) { const i = title.indexOf(': '); subtitle = title.slice(i + 2); title = title.slice(0, i); }
+  let desc = get('description')[0] || '';
+  if (desc) desc = (new DOMParser().parseFromString(desc, 'text/html').body.textContent || '').replace(/\s+/g, ' ').trim();
+  let hook = desc;
+  if (hook.length > 320) {
+    const parts = hook.match(/[^.!?]+[.!?]+/g) || [hook];
+    hook = '';
+    for (const part of parts) { if ((hook + part).length > 320) break; hook += part; }
+    hook = (hook || desc.slice(0, 317) + '…').trim();
+  }
+  return { title, subtitle, format: 'Digital Bundle', series: get('subject')[0] || '', hook };
+}
+
+/* ========== ZIP importer ========== */
+async function importZip(file) {
+  if (typeof JSZip === 'undefined') { toast('The ZIP reader did not load. Check your connection and reload.', 'err'); return; }
+  let zip;
+  try { zip = await JSZip.loadAsync(file); } catch (e) { toast('That file could not be read as a ZIP', 'err'); return; }
+  if (zip.file('META-INF/container.xml')) {
+    let m = null;
+    try { m = await parseEpub(zip); } catch (e) {}
+    if (m && m.title) { openBookForm(m, null, 'Filled from ' + file.name + '. Check the details, then add.'); toast('Book details read from the EPUB', 'ok'); }
+    else toast('No book details found in that EPUB', 'err');
+    return;
+  }
+  const found = [];
+  const push = m => { if (m && m.title && !found.some(x => normTitle(x.title) === normTitle(m.title))) found.push(m); };
+  for (const name of Object.keys(zip.files)) {
+    const f = zip.files[name];
+    if (f.dir || /__MACOSX|(^|\/)\./.test(name) || !/\.(json|md|txt)$/i.test(name)) continue;
+    let text = '';
+    try { text = await f.async('string'); } catch (e) { continue; }
+    if (/\.json$/i.test(name)) {
+      try {
+        const j = JSON.parse(text);
+        const arr = Array.isArray(j) ? j : (j && Array.isArray(j.books) ? j.books : [j]);
+        arr.forEach(o => push(fromLooseObject(o)));
+      } catch (e) {}
+    } else push(parseMeta(text));
+  }
+  if (!found.length) { toast('No book details found in that ZIP (.json, .md or .txt)', 'err'); return; }
+  if (found.length === 1) {
+    openBookForm(found[0], null, 'Filled from ' + file.name + '. Check the details, then add.');
+    toast('1 book found in the ZIP', 'ok');
+    return;
+  }
+  let added = 0;
+  found.forEach(m => { if (!books.some(b => normTitle(b.title) === normTitle(m.title))) { books.unshift(normBook(m)); added++; } });
+  render();
+  toast(added + ' book' + (added === 1 ? '' : 's') + ' imported' + (found.length - added ? ', ' + (found.length - added) + ' already in the catalog' : ''), added ? 'ok' : 'warn');
+}
+
+/* ========== CSV royalty sync ========== */
+function parseDelimited(text) {
+  text = String(text).replace(/^﻿/, '');
+  const head = text.split(/\r?\n/).slice(0, 10).join('\n');
+  const d = head.split('\t').length > head.split(',').length ? '\t' : ',';
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+    else if (c === '"') q = true;
+    else if (c === d) { row.push(cur); cur = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cur); cur = ''; rows.push(row); row = []; }
+    else cur += c;
+  }
+  if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+  return rows.filter(r => r.some(c => c.trim() !== ''));
+}
+function toNumber(v) {
+  let s = String(v == null ? '' : v).trim();
+  const neg = /^\(.*\)$/.test(s);
+  s = s.replace(/[^0-9.\-]/g, '');
+  const n = parseFloat(s);
+  return isNaN(n) ? 0 : (neg ? -n : n);
+}
+function syncCsv(text) {
+  const rows = parseDelimited(text);
+  const hi = rows.findIndex(r => r.some(c => /title/i.test(c)));
+  if (hi < 0) { toast('No “Title” column found in that report', 'err'); return; }
+  const H = rows[hi].map(c => c.trim().toLowerCase());
+  const pick = (tests, bad) => { for (const re of tests) { const i = H.findIndex(h => re.test(h) && !(bad && bad.test(h))); if (i >= 0) return i; } return -1; };
+  const ti = pick([/^title$/, /title/]);
+  const ui = pick([/net units/, /^units( sold)?$/, /units/, /quantity/, /qty/], /refund|return|free/);
+  const ri = pick([/^royalty$/, /royalt/, /earnings/, /payout/], /type|rate|%|currency|date|plan/);
+  if (ui < 0 && ri < 0) { toast('No Units, Quantity, Royalty, Earnings or Payout column found', 'err'); return; }
+  let matched = 0, skipped = 0, units = 0, cash = 0;
+  const touched = new Set();
+  rows.slice(hi + 1).forEach(r => {
+    const t = normTitle(r[ti]);
+    if (!t) return;
+    const b = books.find(x => normTitle(x.title) === t) ||
+              books.find(x => { const n = normTitle(x.title); return n.length >= 4 && t.length >= 4 && (t.includes(n) || n.includes(t)); });
+    if (!b) { skipped++; return; }
+    const u = ui >= 0 ? toNumber(r[ui]) : 0;
+    const c = ri >= 0 ? toNumber(r[ri]) : 0;
+    b.sales = Math.max(0, Math.round(b.sales + u));
+    b.royalties = Math.round((b.royalties + c) * 100) / 100;
+    units += u; cash += c; matched++; touched.add(b.id);
+  });
+  if (!matched) { toast('No rows matched a book title in your catalog (' + skipped + ' rows checked)', 'warn'); return; }
+  render();
+  toast('Synced ' + matched + ' row' + (matched === 1 ? '' : 's') + ' across ' + touched.size + ' book' + (touched.size === 1 ? '' : 's') + ': +' + Math.round(units) + ' units, +' + money(cash) + (skipped ? ' (' + skipped + ' unmatched)' : ''), 'ok');
+}
+
+/* ========== outlets modal ========== */
+function openOutlets(b) {
+  openModal(modalHead('Outlet Assignment', b.title) +
+    '<div class="p-5 space-y-3">' +
+      OUTLETS.map(o => {
+        const s = b.outlets[o.id];
+        const opt = (val, label) => '<option value="' + val + '"' + (s.status === val ? ' selected' : '') + '>' + label + '</option>';
+        return '<div class="border border-slate-200 rounded-xl p-3 grid sm:grid-cols-12 gap-2 items-center">' +
+          '<div class="sm:col-span-4"><p class="text-sm font-bold text-slate-800">' + esc(o.name) + '</p>' +
+          '<a class="text-xs text-indigo-600 font-semibold hover:underline" href="' + o.url + '" target="_blank" rel="noopener">Open portal ↗</a></div>' +
+          '<select class="field sm:col-span-3" data-outlet-status="' + o.id + '" aria-label="' + esc(o.name) + ' status">' + opt('none', 'Not Listed') + opt('submitted', 'Submitted') + opt('live', 'Live') + '</select>' +
+          '<input class="field sm:col-span-5" data-outlet-url="' + o.id + '" placeholder="Direct store URL (https://…)" aria-label="' + esc(o.name) + ' store URL" value="' + esc(s.url) + '"></div>';
+      }).join('') +
+      '<div class="flex justify-end gap-2 pt-2"><button class="btn" data-action="close-modal">Cancel</button>' +
+      '<button class="btn btn-primary" data-action="save-outlets" data-id="' + esc(b.id) + '">Save Outlets</button></div></div>');
+}
+function saveOutlets(b) {
+  OUTLETS.forEach(o => {
+    b.outlets[o.id] = {
+      status: document.querySelector('[data-outlet-status="' + o.id + '"]').value,
+      url: document.querySelector('[data-outlet-url="' + o.id + '"]').value.trim()
+    };
+  });
+  closeModal(); render();
+  toast('Outlets saved: ' + liveOutlets(b).length + ' of ' + OUTLETS.length + ' live', 'ok');
+}
+
+/* ========== reader page ========== */
+const RP_CSS =
+  '.rp{max-width:920px;margin:0 auto;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#0f172a;line-height:1.5}' +
+  '.rp *{box-sizing:border-box}' +
+  '.rp-hero{display:flex;flex-wrap:wrap;gap:28px;background:#fff;border:1px solid #e2e8f0;border-radius:20px;padding:28px}' +
+  '.rp-cover{flex:0 0 240px;min-height:330px;border-radius:14px;color:#fff;padding:22px;display:flex;flex-direction:column;box-shadow:0 18px 40px -18px rgba(15,23,42,.55)}' +
+  '.rp-cover h1{font-size:24px;line-height:1.2;margin:auto 0 8px;font-weight:800}' +
+  '.rp-cover p{margin:0;font-size:13px;opacity:.9}' +
+  '.rp-chip{align-self:flex-start;font-size:11px;font-weight:600;padding:3px 10px;border-radius:99px;background:rgba(255,255,255,.22)}' +
+  '.rp-fmt{margin-top:16px;font-size:11px;font-weight:600;opacity:.85;text-transform:uppercase;letter-spacing:.08em}' +
+  '.rp-info{flex:1 1 300px;min-width:0}' +
+  '.rp-badge{display:inline-block;font-size:12px;font-weight:600;padding:4px 12px;border-radius:99px;background:#eef2ff;color:#4338ca}' +
+  '.rp-info h2{font-size:28px;line-height:1.2;margin:14px 0 4px;font-weight:800}' +
+  '.rp-sub{margin:0 0 12px;color:#475569;font-size:16px}' +
+  '.rp-hook{font-size:16px;color:#334155;margin:0 0 18px}' +
+  '.rp-bonus{background:#fffbeb;border:1px solid #fde68a;border-radius:14px;padding:14px 16px;margin-bottom:18px}' +
+  '.rp-bonus b{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#b45309}' +
+  '.rp-bonus p{margin:4px 0 0;font-size:14px;color:#78350f}' +
+  '.rp-lead{margin-top:10px;font:inherit;font-size:12px;font-weight:600;padding:6px 12px;border-radius:10px;border:1px solid #f59e0b;background:#fff;color:#b45309;cursor:pointer}' +
+  '.rp-buy{display:inline-block;background:#4f46e5;color:#fff;text-decoration:none;font-weight:700;font-size:16px;padding:14px 26px;border-radius:14px}' +
+  '.rp-buy:hover{background:#4338ca}' +
+  '.rp-nolink{display:inline-block;background:#e2e8f0;color:#475569;font-weight:600;font-size:14px;padding:12px 20px;border-radius:14px}' +
+  '.rp-stores{margin-top:22px}' +
+  '.rp-stores h3,.rp-more h3{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#64748b;margin:0 0 10px}' +
+  '.rp-store{display:inline-block;margin:0 8px 8px 0;padding:8px 14px;border-radius:10px;border:1px solid #a7f3d0;background:#ecfdf5;color:#047857;font-size:13px;font-weight:600;text-decoration:none}' +
+  '.rp-more{margin-top:26px}' +
+  '.rp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}' +
+  '.rp-card{display:block;background:#fff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;text-decoration:none;color:inherit;text-align:left;padding:0;font:inherit;cursor:pointer;width:100%}' +
+  '.rp-card-top{padding:14px;color:#fff;font-weight:700;font-size:15px;line-height:1.3;min-height:84px}' +
+  '.rp-card-body{padding:12px 14px;font-size:13px;color:#475569}' +
+  '.rp-card-body span{display:block;margin-top:8px;font-weight:700;color:#4f46e5}' +
+  '.rp-foot{text-align:center;font-size:12px;color:#94a3b8;margin-top:26px}';
+
+function readerBody(b, preview) {
+  const link = buyLink(b);
+  const id = esc(b.id);
+  const live = liveOutlets(b);
+  const rel = related(b);
+  let h = '<div class="rp"><div class="rp-hero">';
+  h += '<div class="rp-cover" style="background:' + grad(b.theme) + '"><span class="rp-chip">' + esc(b.series || 'Featured Title') + '</span>' +
+       '<h1>' + esc(b.title) + '</h1>' + (b.subtitle ? '<p>' + esc(b.subtitle) + '</p>' : '') + '<div class="rp-fmt">' + esc(b.format) + '</div></div>';
+  h += '<div class="rp-info">';
+  if (b.audience) h += '<span class="rp-badge">For ' + esc(b.audience) + '</span>';
+  h += '<h2>' + esc(b.title) + '</h2>';
+  if (b.subtitle) h += '<p class="rp-sub">' + esc(b.subtitle) + '</p>';
+  if (b.hook) h += '<p class="rp-hook">' + esc(b.hook) + '</p>';
+  if (b.bonus) {
+    h += '<div class="rp-bonus"><b>Included Reader Bonus</b><p>' + esc(b.bonus) + '</p>' +
+         (preview ? '<button class="rp-lead" data-action="inc" data-k="leads" data-id="' + id + '">+1 Lead (log a bonus claim)</button>' : '') + '</div>';
+  }
+  const label = 'Get the Book' + (b.price ? ' · ' + esc(b.price) : '');
+  if (link) h += '<a class="rp-buy" href="' + esc(link) + '" target="_blank" rel="noopener"' + (preview ? ' data-action="buy-click" data-id="' + id + '"' : '') + '>' + label + '</a>';
+  else if (preview) h += '<span class="rp-nolink">Add a Storefront / Buy Link to show the Buy button</span>';
+  if (live.length) {
+    h += '<div class="rp-stores"><h3>Available At Your Preferred Store</h3>';
+    live.forEach(o => {
+      const u = safeUrl(b.outlets[o.id].url);
+      h += u ? '<a class="rp-store" href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(o.name) + '</a>'
+             : '<span class="rp-store">' + esc(o.name) + '</span>';
+    });
+    h += '</div>';
+  }
+  h += '</div></div>';
+  if (rel.length) {
+    h += '<div class="rp-more"><h3>More From Our Catalog</h3><div class="rp-grid">';
+    rel.forEach(r => {
+      const inner = '<div class="rp-card-top" style="background:' + grad(r.theme) + '">' + esc(r.title) + '</div>' +
+        '<div class="rp-card-body">' + esc(r.hook ? (r.hook.length > 110 ? r.hook.slice(0, 107) + '…' : r.hook) : r.format) + '<span>' + esc(r.price || 'View book') + ' →</span></div>';
+      const u = buyLink(r);
+      if (preview) h += '<button class="rp-card" data-action="reader" data-id="' + esc(r.id) + '">' + inner + '</button>';
+      else if (u) h += '<a class="rp-card" href="' + esc(u) + '" target="_blank" rel="noopener">' + inner + '</a>';
+      else h += '<div class="rp-card" style="cursor:default">' + inner + '</div>';
+    });
+    h += '</div></div>';
+  }
+  return h + '</div>';
+}
+function readerHtml(b) {
+  return '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
+    '<title>' + esc(fullTitle(b)) + '</title>\n<meta name="description" content="' + esc(b.hook) + '">\n' +
+    '<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">\n' +
+    '<style>body{margin:0;background:#f8fafc;padding:32px 16px}' + RP_CSS + '</style>\n</head>\n<body>\n' +
+    readerBody(b, false) + '\n<p class="rp-foot">© ' + new Date().getFullYear() + ' · ' + esc(b.title) + '</p>\n</body>\n</html>\n';
+}
+function openReader(b) {
+  const id = esc(b.id);
+  openModal(modalHead('Live Reader Showcase', 'This is the page readers see. Download it and host it anywhere.') +
+    '<div class="px-5 py-3 border-b border-slate-200 flex flex-wrap gap-2">' +
+      '<button class="btn btn-primary btn-sm" data-action="dl-reader" data-id="' + id + '">Download Live HTML Page</button>' +
+      '<button class="btn btn-sm" data-action="copy-promo-text" data-id="' + id + '">Copy Shareable Promo Text</button>' +
+      '<button class="btn btn-sm" data-action="copy-backpage" data-id="' + id + '">Copy Inside-the-Book Back Page</button>' +
+    '</div><div class="p-5 bg-slate-50 rounded-b-2xl">' + readerBody(b, true) + '</div>', true);
+}
+
+/* ========== promo kit ========== */
+function openPromo(b) {
+  const assets = [
+    ['1. Multi-Outlet Marketing Pack', 'Google Play SEO description, Etsy / Direct listing hook and newsletter swap blurb.', marketingPack(b), 12],
+    ['2. Ready-to-Post Social / Pin Snippet', 'Paste straight into Pinterest, Facebook or TikTok.', snippetText(b), 6],
+    ['3. Inside-the-Book Back Page', '“More From Our Catalog” block with your bonus and catalog link.', backPage(b), 10],
+    ['4. Newsletter / Email Spotlight', 'Subject line and body copy.', emailText(b), 10]
+  ];
+  openModal(modalHead('Traffic & Promo Kit', b.title) +
+    '<div class="p-5 space-y-4">' + assets.map((a, i) =>
+      '<div class="border border-slate-200 rounded-xl p-3">' +
+        '<div class="flex items-start justify-between gap-3 mb-2"><div><p class="text-sm font-bold text-slate-800">' + esc(a[0]) + '</p><p class="text-xs text-slate-500">' + esc(a[1]) + '</p></div>' +
+        '<button class="btn btn-sm btn-primary" data-action="copy-field" data-target="#kit' + i + '" data-label="' + esc(a[0].slice(3)) + '">Copy</button></div>' +
+        '<textarea id="kit' + i + '" class="field font-mono" style="font-size:12px" rows="' + a[3] + '" aria-label="' + esc(a[0]) + '">' + esc(a[2]) + '</textarea></div>').join('') +
+    '</div>', true);
+}
+
+/* ========== actions ========== */
+const ACTIONS = {
+  'add': () => openBookForm(null, null),
+  'edit': (el, b) => b && openBookForm(b, b.id),
+  'delete': (el, b) => b && confirmBox('Delete “' + b.title + '” and its stats? This cannot be undone.', 'Delete', () => {
+    books = books.filter(x => x.id !== b.id); render(); toast('Book deleted', 'ok');
+  }),
+  'inc': (el, b) => {
+    if (!b) return;
+    const k = el.dataset.k;
+    if (!['clicks', 'leads', 'sales'].includes(k)) return;
+    b[k]++; render();
+    toast('+1 ' + k.slice(0, -1) + ' logged for ' + b.title, 'ok');
+  },
+  'buy-click': (el, b) => { if (b) { b.clicks++; render(); } },
+  'outlets': (el, b) => b && openOutlets(b),
+  'save-outlets': (el, b) => b && saveOutlets(b),
+  'reader': (el, b) => b && openReader(b),
+  'promo': (el, b) => b && openPromo(b),
+  'copy-snippet': (el, b) => b && copyText(snippetText(b), 'Promo snippet'),
+  'copy-promo-text': (el, b) => b && copyText(promoText(b), 'Promo text'),
+  'copy-backpage': (el, b) => b && copyText(backPage(b), 'Back page'),
+  'copy-field': el => { const t = $(el.dataset.target); if (t) copyText(t.value, el.dataset.label); },
+  'dl-reader': (el, b) => {
+    if (!b) return;
+    const slug = normTitle(b.title).replace(/ /g, '-').slice(0, 60) || 'book';
+    saveFile(slug + '-reader-page.html', readerHtml(b), 'text/html');
+  },
+  'open-paste': openPaste,
+  'parse-paste': parsePaste,
+  'export': () => {
+    const d = new Date();
+    const stamp = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    saveFile('publishlite-backup-' + stamp + '.json', JSON.stringify({ app: 'PublishLite', version: 2, exportedAt: d.toISOString(), books }, null, 2), 'application/json');
+  },
+  'reset-stats': () => confirmBox('Set clicks, leads, sales and royalties to zero for every book? Your book details stay.', 'Reset Stats', () => {
+    books.forEach(b => { b.clicks = 0; b.leads = 0; b.sales = 0; b.royalties = 0; });
+    render(); toast('All stats reset to zero', 'ok');
+  }),
+  'restore-samples': () => {
+    let added = 0;
+    sampleBooks().forEach(s => { if (!books.some(b => normTitle(b.title) === normTitle(s.title))) { books.push(s); added++; } });
+    render(); toast(added ? 'Sample book restored' : 'The sample book is already in your catalog', added ? 'ok' : 'info');
+  },
+  'pill': el => { view.series = el.dataset.series || ''; renderFilters(); renderGrid(); },
+  'close-modal': closeModal,
+  'backdrop': (el, b, e) => { if (e.target === el) closeModal(); },
+  'confirm-no': () => { confirmFn = null; $('#confirm').classList.add('hidden'); },
+  'confirm-yes': () => { const fn = confirmFn; confirmFn = null; $('#confirm').classList.add('hidden'); if (fn) fn(); }
+};
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-action]');
+  if (!el) return;
+  const fn = ACTIONS[el.dataset.action];
+  if (!fn) return;
+  const id = el.dataset.id;
+  fn(el, id ? books.find(x => x.id === id) : null, e);
+});
+document.addEventListener('submit', e => { if (e.target.id === 'bookForm') { e.preventDefault(); submitBookForm(); } });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (!$('#confirm').classList.contains('hidden')) ACTIONS['confirm-no']();
+  else if (!$('#modal').classList.contains('hidden')) closeModal();
+});
+$('#search').addEventListener('input', e => { view.q = e.target.value; renderGrid(); });
+$('#formatFilter').addEventListener('change', e => { view.format = e.target.value; renderGrid(); });
+
+function readFile(file) {
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsText(file); });
+}
+$('#csvInput').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try { syncCsv(await readFile(f)); } catch (err) { toast('That report could not be read', 'err'); }
+});
+$('#zipInput').addEventListener('change', e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (f) importZip(f);
+});
+async function restoreJson(f) {
+  let list = null;
+  try { const j = JSON.parse(await readFile(f)); list = Array.isArray(j) ? j : (j && Array.isArray(j.books) ? j.books : null); } catch (err) {}
+  if (!list) { toast('That is not a PublishLite backup file', 'err'); return; }
+  confirmBox('Replace your current catalog (' + books.length + ' book' + (books.length === 1 ? '' : 's') + ') with the ' + list.length + ' in this backup?', 'Restore Backup', () => {
+    books = list.map(normBook); view.series = ''; render(); toast('Backup restored: ' + books.length + ' book' + (books.length === 1 ? '' : 's'), 'ok');
+  });
+}
+$('#jsonInput').addEventListener('change', e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (f) restoreJson(f);
+});
+
+/* ========== drag and drop ========== */
+function routeFile(f) {
+  const n = f.name.toLowerCase();
+  if (/\.(zip|epub)$/.test(n)) return importZip(f);
+  if (/\.(csv|tsv|txt)$/.test(n)) return readFile(f).then(syncCsv).catch(() => toast('That report could not be read', 'err'));
+  if (/\.json$/.test(n)) return restoreJson(f);
+  toast('Drop a .zip, .epub, .csv or .json file', 'warn');
+}
+const hasFiles = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+let dragDepth = 0;
+document.addEventListener('dragenter', e => { if (hasFiles(e)) { dragDepth++; $('#dropHint').classList.remove('hidden'); } });
+document.addEventListener('dragleave', e => { if (hasFiles(e)) { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $('#dropHint').classList.add('hidden'); } });
+document.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
+document.addEventListener('drop', e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); dragDepth = 0; $('#dropHint').classList.add('hidden');
+  const f = e.dataTransfer.files[0];
+  if (f) routeFile(f);
+});
+
+/* ========== init ========== */
+$('#rpStyle').textContent = RP_CSS;
+load();
+renderStrip();
+render();
+try {
+  if (window.claude && typeof window.claude.use === 'function') {
+    window.claude.use('downloads').then(d => { dl = d || null; }).catch(() => {});
+  }
+} catch (e) {}
+</script>
+</body>
+</html>
