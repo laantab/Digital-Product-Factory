@@ -2941,6 +2941,18 @@ def _start_ebook_workspace_build(fields: dict):
             return _error("This book generator is available to the Factory owner only.", 403)
     fields = dict(fields or {})
     fields["book_mode"] = book_mode
+    if book_mode in {"children", "novel"}:
+        premise = _f("story_premise")
+        if not premise:
+            return _error("Add a story idea before starting a story book.", 400)
+        fields["topic"] = premise
+        fields["outcome"] = _f("story_theme") or "A satisfying, emotionally coherent story"
+        if book_mode == "children":
+            fields["audience"] = "Children ages " + _f("child_age_band") if _f("child_age_band") else "Children"
+            fields["chapters"] = _f("children_scenes") or "12"
+        else:
+            fields["audience"] = _f("novel_audience") or "adult"
+            fields["chapters"] = _f("novel_chapters") or "20"
 
     # The customer's raw entry may carry a leading colon or a stray byline. The
     # legacy generator normalised these before anything downstream saw them; the
