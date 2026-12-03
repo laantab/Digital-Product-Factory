@@ -395,13 +395,15 @@ def validate_ebook_content(
             blocking_count += 1
         else:
             checks.append(QualityCheck("story_length", True, f"{words} words."))
-        unsafe = re.search(r"\b(?:graphic dismemberment|sexualized child|explicit sexual scene involving a minor)\b", md_text or "", re.I)
-        if mode == "children" and unsafe:
-            errors.append("Children's content contains material outside the allowed age-safety rules.")
-            checks.append(QualityCheck("children_age_safety", False, "Review age suitability.", "error"))
-            blocking_count += 1
-        elif mode == "children":
-            checks.append(QualityCheck("children_age_safety", True, "No blocked age-safety phrases found."))
+        if mode == "children":
+            from services.ebook_story_modes import child_safety_flags
+            unsafe = child_safety_flags(md_text or "")
+            if unsafe:
+                errors.append("Children's content contains material outside the allowed age-safety rules.")
+                checks.append(QualityCheck("children_age_safety", False, "Review: " + ", ".join(unsafe) + ".", "error"))
+                blocking_count += 1
+            else:
+                checks.append(QualityCheck("children_age_safety", True, "No flagged explicit or graphic material found."))
         passed = blocking_count == 0
         return EbookQualityResult(
             passed=passed, score=100 if passed else 0, errors=errors, warnings=warnings,
