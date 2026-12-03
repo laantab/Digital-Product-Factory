@@ -1195,18 +1195,28 @@ def format_unresolved_findings_for_prompt(findings: list[str]) -> list[str]:
 def chapter_contract_prompt(book: BookContract, chapter: ChapterContract) -> str:
     if book.catalog_id in {"children", "novel"}:
         from services.ebook_story_modes import story_prompt
+        profile = dict(getattr(book, "story_profile", {}) or {})
         story_data = {
-            "fields": {},
+            "fields": {
+                "book_mode": book.catalog_id,
+                "children_format": profile.get("format", "picture_book"),
+                "child_age_band": profile.get("age_band", "3–7"),
+                "story_premise": profile.get("premise") or book.primary_outcome,
+                "story_characters": profile.get("characters", ""),
+                "story_setting": profile.get("setting", ""),
+                "story_theme": profile.get("theme", ""),
+                "illustration_style": profile.get("illustration_style", ""),
+                "novel_genre": profile.get("genre", "other"),
+                "novel_audience": profile.get("novel_audience", book.audience or "adult"),
+                "narrative_pov": profile.get("pov", "third person limited"),
+                "novel_tense": profile.get("tense", "past"),
+            },
             "book_mode": book.catalog_id,
+            "topic": book.primary_outcome,
             "title": book.title,
             "author_brand": book.author,
             "audience": book.audience,
         }
-        profile = dict(getattr(book, "story_profile", {}) or {})
-        story_data["fields"] = profile
-        story_data["fields"].setdefault("book_mode", book.catalog_id)
-        story_data["fields"].setdefault("story_premise", book.primary_outcome)
-        story_data["fields"].setdefault("novel_genre", profile.get("novel_genre", "other"))
         base = story_prompt(story_data, chapter.title)
         return (
             f"BOOK TITLE: {book.title}\\nAUTHOR: {book.author}\\n"
