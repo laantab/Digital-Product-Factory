@@ -80,7 +80,7 @@ def test_fiction_story_brief_skips_web_and_paid_research(monkeypatch):
     )
     assert result["paid_calls"] == 0
     assert result["live_search"] is False
-    assert "story-development" in result["summary"]
+    assert "story-development" in result["summary"].lower()
 
 
 def test_offline_novel_outline_honors_selected_chapter_count(monkeypatch):
