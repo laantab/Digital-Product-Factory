@@ -114,16 +114,28 @@ def review_before_pdf(data: dict, *, rendered_html: str = "") -> dict:
                 aids.append(aid)
     html_blob = str(rendered_html or "")
     visible_seen: dict[str, int] = {}
+    html_for_urls = html_blob
     if html_blob:
         try:
             from bs4 import BeautifulSoup
 
             soup = BeautifulSoup(html_blob, "html.parser")
-            for node in soup.find_all(["p", "figcaption", "li"]):
+            # Count each text block once, including paragraphs inside list items.
+            for node in reversed(soup.find_all(["p", "figcaption", "li"])):
                 for sentence in re.split(r"(?<=[.!?])\s+", node.get_text(" ", strip=True)):
                     normalized = _clean_sentence(sentence)
                     if len(normalized.split()) >= 9:
                         visible_seen[normalized] = visible_seen.get(normalized, 0) + 1
+                node.replace_with(" ")
+            links = BeautifulSoup(html_blob, "html.parser")
+            for anchor in links.find_all("a", href=True):
+                href = str(anchor["href"])
+                label = anchor.get_text(strip=True)
+                if label.endswith("…") and href.startswith(label[:-1]):
+                    anchor.string = href
+            html_for_urls = links.get_text(" ", strip=True) + " " + " ".join(
+                str(anchor["href"]) for anchor in links.find_all("a", href=True)
+            )
         except Exception:  # malformed/unsupported HTML is caught by post-render checks
             pass
     for sentence, count in visible_seen.items():
@@ -152,7 +164,7 @@ def review_before_pdf(data: dict, *, rendered_html: str = "") -> dict:
     visible_source = manuscript + "\n" + "\n".join(
         " ".join(str(aid.get(k) or "") for k in ("title", "caption", "alt", "description"))
         for aid in aids
-    ) + "\n" + html_blob
+    ) + "\n" + html_for_urls
     for match in _URL.finditer(visible_source):
         if "…" in match.group(0) or "..." in match.group(0):
             findings.append({
