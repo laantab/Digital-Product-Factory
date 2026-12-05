@@ -3137,6 +3137,13 @@ def insert_planned_visuals_into_html(
             # rendering an actual chapter and looking at it, not by reading
             # the CSS. Anchor on the top-level child of the section instead,
             # so the figure always lands as a section-level sibling.
+            caption = node.find("figcaption")
+            if caption and is_photo_aid(aid) and h2:
+                label = caption.get_text(" ", strip=True).rstrip(".!?").casefold()
+                if label and any(label == sentence.rstrip(".!?").casefold()
+                                 for paragraph in section.find_all("p")
+                                 for sentence in re.split(r"(?<=[.!?])\s+", paragraph.get_text(" ", strip=True))):
+                    caption.string = h2.get_text(" ", strip=True)
             anchor = h2
             if anchor is not None and anchor.parent is not section:
                 anchor = anchor.parent
