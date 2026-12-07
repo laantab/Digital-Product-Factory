@@ -123,7 +123,7 @@ with app.app_context():
         try:
             conn.execute("""UPDATE projects SET data = jsonb_set(data::jsonb,
                 '{fields,visual_budget_cap_usd}', to_jsonb('0.48'::text))::text
-                WHERE id = 28 AND data::jsonb #>> '{ebook_build,build_id}' = '0fa186a6f4eb1e75'
+                WHERE id = 28 AND data::jsonb #>> '{ebook_build,failed}' = 'true' AND data::jsonb #>> '{ebook_build,build_id}' = '0fa186a6f4eb1e75'
                 AND data::jsonb #>> '{fields,visual_budget_cap_usd}' = '0.64'""")
             conn.commit()
         finally:
