@@ -55,7 +55,14 @@ def load_user(user_id: str) -> "User | None":
         uid = int(user_id)
     except (TypeError, ValueError):
         return None
-    user = User.get(uid)
+    import os
+    import hashlib
+    from flask import session, has_request_context
+    row = database.get_user(uid)
+    if row and has_request_context() and os.getenv("RENDER", "").strip().lower() in {"true", "1"}:
+        if session.get("credential_version") != hashlib.sha256(row["password_hash"].encode()).hexdigest():
+            return None
+    user = User(row) if row else None
     if user is None or not user.is_active:
         return None
     return user

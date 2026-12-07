@@ -15,6 +15,8 @@ class HostedOwner(_FreshDb):
             self.assertIn(b"Factory owner sign in", guest.get("/auth/signin").data)
             self.assertEqual(guest.post("/auth/register", json={}).status_code, 403)
             self.assertEqual(guest.post("/generate-product", json={}).status_code, 401)
+            with patch.dict(os.environ, {"RENDER": "false"}):
+                self.login("reader@example.com", client=other)
             self.assertEqual(other.post("/generate-product", json={}).status_code, 403)
             self.assertEqual(self.login("reader@example.com", client=guest).status_code, 401)
             self.assertEqual(self.login("owner@example.com", client=guest).status_code, 200)
