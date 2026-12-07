@@ -117,19 +117,6 @@ login_manager.user_loader(_load_user)
 
 with app.app_context():
     database.init_db()
-    # Temporary, narrowly scoped production migration. Remove after verification.
-    if (os.getenv("RENDER_SERVICE_ID") == "srv-da8qisegekts7380vdvg"
-            and os.getenv("FACTORY_RECOVERY_OWNER") and database._use_postgres()
-            and __import__("time").time() < 1796625454):
-        import hashlib
-        address = os.environ["FACTORY_RECOVERY_OWNER"]
-        if hashlib.sha256(address.encode()).hexdigest() == "11df34edfc3c9041bcf1ef618702f38c9bd972160f93a72dd0dcbc407c8059e4":
-            conn = database.get_conn()
-            try:
-                conn.execute("UPDATE users SET role = 'admin' WHERE id = ? AND email = ? AND active = 1 AND role = 'user'", (2, address))
-                conn.commit()
-            finally:
-                conn.close()
     from services.billing.store import init_billing_db
 
     init_billing_db()
