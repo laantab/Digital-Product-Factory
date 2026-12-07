@@ -60,6 +60,11 @@ const PRODUCT_TYPES = [
         { value: "early_reader", label: "Early reader / chapter book (ages 6–12)" },
       ] },
       { name: "child_age_band", label: "Reader age", type: "select", ownerOnly: true, modes: ["children"], default: "3–5", options: ["3–5", "6–8", "9–12"] },
+      { name: "personalized_story", label: "Personalized story: make a child the star?", type: "select", ownerOnly: true, modes: ["children"], default: "No", options: ["No", "Yes"], hint: "Yes adds a parent-provided child character to the story. The first version uses a description; it does not require a photo." },
+      { name: "child_protagonist_name", label: "Child's first name or chosen nickname", type: "text", ownerOnly: true, modes: ["children"], placeholder: "e.g. Jordan", hint: "Required only when Personalized story is Yes. Avoid a full legal name." },
+      { name: "child_pronouns", label: "Character pronouns", type: "select", ownerOnly: true, modes: ["children"], default: "Use the child's name", options: ["Use the child's name", "he/him", "she/her", "they/them"] },
+      { name: "child_appearance", label: "Character appearance", type: "textarea", ownerOnly: true, modes: ["children"], placeholder: "Optional visual details to keep consistent in the story and illustration descriptions." },
+      { name: "child_interests", label: "Child's interests", type: "textarea", ownerOnly: true, modes: ["children"], placeholder: "Optional interests to weave into the adventure." },
       { name: "children_scenes", label: "Story scenes / spreads", type: "select", ownerOnly: true, modes: ["children"], default: "12", options: ["8", "10", "12", "14"] },
       { name: "story_premise", label: "Story idea", type: "textarea", ownerOnly: true, modes: ["children", "novel"], placeholder: "What happens, and what makes this story special?" },
       { name: "story_characters", label: "Main characters", type: "textarea", ownerOnly: true, modes: ["children", "novel"], placeholder: "Names, traits, relationships, and what each character wants." },
@@ -4128,11 +4133,16 @@ function _ebookVisualCostSetup() {
       note.className = "mt-2 text-sm text-slate-500 sm:col-span-2";
       return;
     }
+    if (form.elements["book_mode"]?.value === "children") {
+      note.textContent = "Illustration limit $2.00 per book including cover and retries. Writing and planning also use the $3.50 total project budget. Only the remaining balance can be used for images. Build authorizes these limits.";
+      return;
+    }
     const cap = _ebookMaxVisualCost(chaptersEl && chaptersEl.value);
     note.textContent =
       `Maximum visual-generation cost: $${cap.toFixed(2)}. Stock photos are free. Generating now authorizes automatic visual work within this amount. We will not exceed this cap.`;
     note.className = "mt-2 text-sm text-emerald-800 sm:col-span-2";
   }
+  form.elements["book_mode"]?.addEventListener("change", refresh);
   if (imagesEl) imagesEl.addEventListener("change", refresh);
   if (chaptersEl) chaptersEl.addEventListener("input", refresh);
   if (chaptersEl) chaptersEl.addEventListener("change", refresh);
@@ -6401,7 +6411,8 @@ async function runProduct() {
         : fields.chapters;
     if (automatic) {
       fields.visuals_authorized = "true";
-      fields.visual_budget_cap_usd = String(_ebookMaxVisualCost(visualChapterCount));
+      fields.visual_budget_cap_usd = fields.book_mode === "children" ? "2.00" : String(_ebookMaxVisualCost(visualChapterCount));
+      if (fields.book_mode === "children") fields.story_budget_confirmation = "children-200-v1";
     } else {
       fields.visuals_authorized = "false";
       fields.visual_budget_cap_usd = "0";
