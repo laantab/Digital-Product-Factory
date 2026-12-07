@@ -2981,24 +2981,8 @@ def market_research_route():
         ), 503
 
 
-def _start_ebook_workspace_build(fields: dict):
-    """Customer 'Build' for an ebook: open a DRAFT Ebook Project workspace.
-
-    The legacy one-shot generator writes a whole book in a single provider call
-    with no chapter quality gate, no bounded repair, no incremental persistence
-    and no recovery, so the customer-facing build uses the workspace pipeline
-    instead. This creates the project only: it makes no paid call, and it never
-    approves or locks anything.
-    """
-    from services.ebook_project_workspace import (
-        new_workspace,
-        sync_document_from_workspace,
-        workspace_public_view,
-    )
-
-    from services.ebook_contamination import normalize_author, normalize_book_title
-
-    def _f(key: str) -> str:
+def _validated_story_fields(fields):
+    def _f(key):
         return str(fields.get(key) or "").strip()
 
     # Story modes are private owner tools. Enforce the same ADMIN_MODE +
@@ -3054,6 +3038,33 @@ def _start_ebook_workspace_build(fields: dict):
         else:
             fields["audience"] = _f("novel_audience") or "adult"
             fields["chapters"] = _f("novel_chapters") or "20"
+
+    return fields
+
+
+def _start_ebook_workspace_build(fields: dict):
+    """Customer 'Build' for an ebook: open a DRAFT Ebook Project workspace.
+
+    The legacy one-shot generator writes a whole book in a single provider call
+    with no chapter quality gate, no bounded repair, no incremental persistence
+    and no recovery, so the customer-facing build uses the workspace pipeline
+    instead. This creates the project only: it makes no paid call, and it never
+    approves or locks anything.
+    """
+    from services.ebook_project_workspace import (
+        new_workspace,
+        sync_document_from_workspace,
+        workspace_public_view,
+    )
+
+    from services.ebook_contamination import normalize_author, normalize_book_title
+
+    def _f(key: str) -> str:
+        return str(fields.get(key) or "").strip()
+
+    fields = _validated_story_fields(fields)
+    if not isinstance(fields, dict):
+        return fields
 
     # The customer's raw entry may carry a leading colon or a stray byline. The
     # legacy generator normalised these before anything downstream saw them; the
@@ -4852,6 +4863,10 @@ def ebook_build_start_route():
     try:
         from services.ebook_build_orchestrator import start_build, status_payload
 
+        if fields.get("book_mode", "standard") != "standard":
+            fields = _validated_story_fields(fields)
+            if not isinstance(fields, dict):
+                return fields
         project, created = start_build(fields)
         pid = project.get("id")
         data = dict(project.get("data") or {})

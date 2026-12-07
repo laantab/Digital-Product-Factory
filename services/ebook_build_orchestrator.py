@@ -234,6 +234,9 @@ def idempotency_key_for(fields: dict, customer: str = "local") -> str:
         "topic": str((fields or {}).get("topic") or "").strip().lower(),
         "author": str((fields or {}).get("author_brand") or "").strip().lower(),
     }
+    if fields.get("book_mode") in {"children", "novel"}:
+        # Two children with the same book title need independent projects.
+        payload["story"] = fields
     # New creation paths must not attach to an older manual build of the
     # same topic. Preserve the original key for legacy saved requests.
     if fields.get("ebook_creation_mode"):

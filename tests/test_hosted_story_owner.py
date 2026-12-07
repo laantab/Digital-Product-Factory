@@ -30,3 +30,17 @@ class HostedOwner(_FreshDb):
             self.assertEqual(response.status_code, 200, response.data[:300])
             project = database.get_project(response.get_json()["project_id"])
             self.assertEqual(project["data"]["fields"]["child_protagonist_name"], "Pip")
+            with patch("services.jobs.dispatch.hand_off"):
+                fields["child_protagonist_name"] = ""
+                self.assertEqual(guest.post("/ebook/build", json={"fields": fields}).status_code, 400)
+                ids = []
+                for name in ("Pip", "Jo", "Jo"):
+                    fields["child_protagonist_name"] = name
+                    result = guest.post("/ebook/build", json={"fields": fields})
+                    self.assertEqual(result.status_code, 200, result.data[:200])
+                    ids.append(result.get_json()["project_id"])
+                    saved = database.get_project(ids[-1])["data"]
+                    self.assertEqual(saved["fields"]["chapters"], "8")
+                    self.assertEqual(saved["fields"]["child_protagonist_name"], name)
+                self.assertNotEqual(ids[0], ids[1])
+                self.assertEqual(ids[1], ids[2])
