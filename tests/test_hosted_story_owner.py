@@ -46,3 +46,26 @@ class HostedOwner(_FreshDb):
                     self.assertEqual(saved["fields"]["child_protagonist_name"], name)
                 self.assertNotEqual(ids[0], ids[1])
                 self.assertEqual(ids[1], ids[2])
+
+    def test_children_budget(self):
+        from services.ebook_factory_pipeline import charge_visual_ai_call
+        self.register("owner@example.com")
+        with patch.dict(os.environ, {"RENDER":"true"}), patch("services.jobs.dispatch.hand_off"):
+            self.login("owner@example.com")
+            fields = dict(book_mode="children", story_premise="The moon returns", ebook_title="Moon",
+                          author_brand="Test", include_images="Yes", visuals_authorized="true",
+                          visual_budget_cap_usd="9", story_budget_confirmation="children-200-v1")
+            def start():
+                r = self.client.post("/ebook/build",json={"fields":fields})
+                self.assertEqual(r.status_code,200,r.data[:200])
+                return database.get_project(r.get_json()["project_id"])["data"]
+            data = start()
+            self.assertEqual(data["paid_visual_ai_grant"]["max_usd"],2)
+            self.assertEqual(data["fields"]["visual_budget_cap_usd"],"2.00")
+            self.assertTrue(charge_visual_ai_call(data,amount=1.8,purpose="interiors"))
+            self.assertTrue(charge_visual_ai_call(data,amount=.2,purpose="cover"))
+            self.assertFalse(charge_visual_ai_call(data,amount=.04,purpose="retry"))
+            fields.pop("story_budget_confirmation")
+            self.assertNotIn("paid_visual_ai_grant",start())
+            fields.update(include_images="No",story_budget_confirmation="children-200-v1")
+            self.assertNotIn("paid_visual_ai_grant",start())

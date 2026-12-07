@@ -1144,6 +1144,11 @@ def start_build(fields: dict, *, customer: str = "local"):
             author=author, budget_cap_usd=3.5,
         ),
     }
+    if (fields.get("book_mode") == "children" and fields.get("story_budget_confirmation") == "children-200-v1"
+            and fields.get("include_images") == "Yes" and fields.get("visuals_authorized") == "true"
+            and fields.get("visual_budget_cap_usd") == "2.00"):
+        from services.ebook_factory_pipeline import grant_paid_visual_ai
+        grant_paid_visual_ai(data, max_usd=2.0, granted_by="Factory owner", reason="Confirmed children's book illustration budget including cover and retries")
     state = build_state(data)
     state["build_id"] = hashlib.sha256(f"{idem}{_now()}".encode()).hexdigest()[:16]
     state["idempotency_key"] = idem

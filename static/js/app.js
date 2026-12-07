@@ -4133,11 +4133,16 @@ function _ebookVisualCostSetup() {
       note.className = "mt-2 text-sm text-slate-500 sm:col-span-2";
       return;
     }
+    if (form.elements["book_mode"]?.value === "children") {
+      note.textContent = "Illustration limit $2.00 per book including cover and retries. Writing and planning also use the $3.50 total project budget. Only the remaining balance can be used for images. Build authorizes these limits.";
+      return;
+    }
     const cap = _ebookMaxVisualCost(chaptersEl && chaptersEl.value);
     note.textContent =
       `Maximum visual-generation cost: $${cap.toFixed(2)}. Stock photos are free. Generating now authorizes automatic visual work within this amount. We will not exceed this cap.`;
     note.className = "mt-2 text-sm text-emerald-800 sm:col-span-2";
   }
+  form.elements["book_mode"]?.addEventListener("change", refresh);
   if (imagesEl) imagesEl.addEventListener("change", refresh);
   if (chaptersEl) chaptersEl.addEventListener("input", refresh);
   if (chaptersEl) chaptersEl.addEventListener("change", refresh);
@@ -6406,7 +6411,8 @@ async function runProduct() {
         : fields.chapters;
     if (automatic) {
       fields.visuals_authorized = "true";
-      fields.visual_budget_cap_usd = String(_ebookMaxVisualCost(visualChapterCount));
+      fields.visual_budget_cap_usd = fields.book_mode === "children" ? "2.00" : String(_ebookMaxVisualCost(visualChapterCount));
+      if (fields.book_mode === "children") fields.story_budget_confirmation = "children-200-v1";
     } else {
       fields.visuals_authorized = "false";
       fields.visual_budget_cap_usd = "0";

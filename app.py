@@ -117,17 +117,6 @@ login_manager.user_loader(_load_user)
 
 with app.app_context():
     database.init_db()
-    # Repair the one saved draft created before the story estimate was capped.
-    if os.getenv("RENDER_SERVICE_ID") == "srv-da8qisegekts7380vdvg" and database._use_postgres():
-        conn = database.get_conn()
-        try:
-            conn.execute("""UPDATE projects SET data = jsonb_set(data::jsonb,
-                '{fields,visual_budget_cap_usd}', to_jsonb('0.48'::text))::text
-                WHERE id = 28 AND data::jsonb #>> '{ebook_build,failed}' = 'true' AND data::jsonb #>> '{ebook_build,build_id}' = '0fa186a6f4eb1e75'
-                AND data::jsonb #>> '{fields,visual_budget_cap_usd}' = '0.64'""")
-            conn.commit()
-        finally:
-            conn.close()
     from services.billing.store import init_billing_db
 
     init_billing_db()
@@ -3013,9 +3002,19 @@ def _validated_story_fields(fields):
     fields = dict(fields or {})
     fields["book_mode"] = book_mode
     if book_mode in {"children", "novel"}:
-        # Story form displays the six-chapter estimate. Never accept more.
-        if float(_f("visual_budget_cap_usd") or 0) > 0.48:
-            fields["visual_budget_cap_usd"] = "0.48"
+        import math
+        try:
+            amount = float(_f("visual_budget_cap_usd") or 0)
+        except ValueError:
+            return _error("Invalid illustration budget.", 400)
+        if not math.isfinite(amount) or amount < 0:
+            return _error("Invalid illustration budget.", 400)
+        confirmed = (book_mode == "children" and _f("story_budget_confirmation") == "children-200-v1"
+                     and _f("include_images") == "Yes" and _f("visuals_authorized") == "true")
+        if not confirmed:
+            fields.pop("story_budget_confirmation", None)
+        if amount > (2 if confirmed else 0.48):
+            fields["visual_budget_cap_usd"] = "2.00" if confirmed else "0.48"
         premise = _f("story_premise")
         if not premise:
             return _error("Add a story idea before starting a story book.", 400)
