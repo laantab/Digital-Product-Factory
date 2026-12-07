@@ -26,3 +26,31 @@ class OwnerRecovery(_FreshDb):
             self.assertEqual(self.client.get("/").status_code,302)
             self.assertEqual(self.login(owner).status_code,401)
             self.assertEqual(self.login(owner,password).status_code,200)
+
+    def test_first_owner_invitation(self):
+        import database
+        path = "/auth/signin?recovery=1"
+        password = "first-owner-test-123"
+        data = dict(code="test-invite", password=password, confirm=password)
+        digest = hashlib.sha256(b"test-invite").hexdigest()
+        with patch.dict(os.environ, dict(RENDER="true", FACTORY_RECOVERY_OWNER="first@example.com",
+                FACTORY_RECOVERY_DIGEST=digest, FACTORY_RECOVERY_EXPIRY=str(int(time.time()+300)))):
+            self.assertEqual(self.client.post(path,data=data).status_code,403)
+            os.environ["FACTORY_FIRST_OWNER_DIGEST"] = digest
+            response = self.client.post(path,data=data,follow_redirects=True)
+            self.assertIn(b"Password saved",response.data)
+            self.assertEqual(self.login("first@example.com",password).status_code,200)
+            self.assertEqual(self.client.get("/").status_code,200)
+            self.assertEqual(self.client.post(path,data=data).status_code,400)
+            self.assertEqual(database.count_users(),1)
+
+    def test_invitation_cannot_replace_existing_owner(self):
+        self.register("existing@example.com")
+        digest = hashlib.sha256(b"invite").hexdigest()
+        with patch.dict(os.environ, dict(RENDER="true", FACTORY_RECOVERY_OWNER="new@example.com",
+                FACTORY_RECOVERY_DIGEST=digest, FACTORY_FIRST_OWNER_DIGEST=digest,
+                FACTORY_RECOVERY_EXPIRY=str(int(time.time()+300)))):
+            response = self.client.post("/auth/signin?recovery=1",data=dict(code="invite",
+                password="new-password-123",confirm="new-password-123"))
+            self.assertEqual(response.status_code,403)
+            self.assertIn(b"Password was not saved",response.data)

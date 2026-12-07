@@ -347,6 +347,8 @@ def signin_page():
         page = page.replace("<section>\n <h2>Create an account</h2>", "<section hidden>")
         page = page.replace("<h2>Sign in</h2>", "<h2>Factory owner sign in</h2>")
         page = page.replace('</form>', '</form><p><a href="/auth/signin?recovery=1">Forgot password? Enter recovery code</a></p>', 1)
+    if request.args.get("changed") == "1":
+        page = page.replace("Sign in to your account.", "Password saved. Sign in below with your owner email and new password.")
     resp = make_response(page)
     resp.headers["Content-Type"] = "text/html; charset=utf-8"
     resp.headers["Cache-Control"] = "no-store"
@@ -376,6 +378,8 @@ button{color:white;background:#23624f}a{color:#185844}</style>
 <label>New password<input type="password" name="password" autocomplete="new-password" minlength="12" required></label>
 <label>Confirm new password<input type="password" name="confirm" autocomplete="new-password" minlength="12" required></label>
 <button>Save new password</button></form><a href="/auth/signin">Back to sign in</a></main></html>""", status)
+        if status != 200:
+            response.set_data(response.get_data(as_text=True).replace('<form method="post"', '<p><a href="/auth/signin?recovery=1">Try again</a></p><form hidden method="post"').replace('<h1>Reset owner password</h1>', '<h1>Password was not saved</h1>').replace('<p role="alert">', '<p role="alert" style="font-weight:bold;color:#942525">'))
         response.headers.update({"Cache-Control":"no-store", "Referrer-Policy":"no-referrer",
                                  "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"})
         return response
@@ -410,6 +414,14 @@ button{color:white;background:#23624f}a{color:#185844}</style>
             conn.rollback()
             return form(invalid, 400)
         updated = conn.execute("UPDATE users SET password_hash = ? WHERE email = ? AND role = 'admin' AND active = 1", (hashed, email))
+        if updated.rowcount != 1 and os.getenv("FACTORY_FIRST_OWNER_DIGEST") == digest:
+            # This one explicitly authorized invitation can initialize an empty
+            # account table. Never promote a user or replace a different admin.
+            updated = conn.execute(
+                "INSERT INTO users (email, password_hash, role, active, created_at) "
+                "SELECT ?, ?, 'admin', 1, ? WHERE NOT EXISTS (SELECT 1 FROM users)",
+                (email, hashed, database._now()),
+            )
         if updated.rowcount != 1:
             conn.rollback()
             return form("No active administrator matches the recovery email. Contact the Factory operator.", 403)
