@@ -330,8 +330,33 @@ def _invite_page(message: str = "", status: int = 200):
     return resp
 
 
+def _hosted_private_release():
+    return os.getenv("RENDER", "").strip().lower() in {"true", "1"}
+
+
+@app.before_request
+def _hosted_owner_gate():
+    if not _hosted_private_release():
+        return None
+    from flask_login import current_user
+    if request.endpoint in {"auth.signin_page", "auth.login", "auth.me", "auth.logout", "static"}:
+        return None
+    if request.path.startswith("/billing/webhook/"):
+        return None
+    if request.endpoint == "auth.register":
+        return _error("Registration is closed.", 403)
+    if current_user.is_authenticated and current_user.is_active and current_user.is_admin:
+        return None
+    if request.method == "GET" and request.path == "/":
+        return redirect("/auth/signin")
+    return _error("Owner sign-in required.", 403 if current_user.is_authenticated else 401)
+
+
 @app.before_request
 def _invite_gate():
+    if _hosted_private_release():
+        # The active administrator session is the hosted access credential.
+        return None
     path = request.path or "/"
     # Explicit accounts mode replaces the shared beta invitation with signed
     # user authentication. Its guard still fails closed until sessions are ready.
@@ -530,7 +555,7 @@ def planner_cover_photo_select_route():
 @app.route("/")
 def index():
     _coloring_customer()  # establish the signed request owner before the first build click
-    admin_on = os.environ.get("ADMIN_MODE", "").strip().lower() in {"1", "true", "yes"}
+    admin_on = _hosted_private_release() or os.environ.get("ADMIN_MODE", "").strip().lower() in {"1", "true", "yes"}
     from services.project_access import accounts_mode
     if accounts_mode():
         from flask_login import current_user
@@ -2975,6 +3000,60 @@ def _start_ebook_workspace_build(fields: dict):
 
     def _f(key: str) -> str:
         return str(fields.get(key) or "").strip()
+
+    # Story modes are private owner tools. Enforce the same ADMIN_MODE +
+    # account-admin policy used to render the owner interface; a forged POST
+    # from a public/customer account must not unlock them.
+    book_mode = _f("book_mode") or "standard"
+    if book_mode not in {"standard", "children", "novel"}:
+        return _error("Choose a supported book generator.", 400)
+    if book_mode != "standard":
+        owner_enabled = _hosted_private_release() or os.environ.get("ADMIN_MODE", "").strip().lower() in {"1", "true", "yes"}
+        from services.project_access import accounts_mode
+        if accounts_mode():
+            from flask_login import current_user
+            owner_enabled = owner_enabled and bool(current_user.is_authenticated and current_user.is_admin)
+        if not owner_enabled:
+            return _error("This book generator is available to the Factory owner only.", 403)
+    fields = dict(fields or {})
+    fields["book_mode"] = book_mode
+    if book_mode in {"children", "novel"}:
+        premise = _f("story_premise")
+        if not premise:
+            return _error("Add a story idea before starting a story book.", 400)
+        fields["topic"] = premise
+        fields["outcome"] = _f("story_theme") or "A satisfying, emotionally coherent story"
+        if book_mode == "children":
+            fields["audience"] = "Children ages " + _f("child_age_band") if _f("child_age_band") else "Children"
+            fields["chapters"] = _f("children_scenes") or "12"
+            personalized = _f("personalized_story").lower() in {"yes", "true", "1"}
+            fields["personalized_story"] = "Yes" if personalized else "No"
+            personal_fields = {
+                "child_protagonist_name": 60,
+                "child_appearance": 500,
+                "child_interests": 300,
+            }
+            if personalized and not _f("child_protagonist_name"):
+                return _error("Enter the child's first name or chosen nickname for a personalized story.", 400)
+            for key, limit in personal_fields.items():
+                value = _f(key)
+                if len(value) > limit:
+                    return _error(f"{key.replace('_', ' ').capitalize()} must be {limit} characters or fewer.", 400)
+                if personalized:
+                    fields[key] = value
+                else:
+                    fields.pop(key, None)
+            pronouns = _f("child_pronouns")
+            if personalized and pronouns:
+                allowed_pronouns = {"Use the child's name", "he/him", "she/her", "they/them"}
+                if pronouns not in allowed_pronouns:
+                    return _error("Choose a supported pronoun option.", 400)
+                fields["child_pronouns"] = pronouns
+            else:
+                fields.pop("child_pronouns", None)
+        else:
+            fields["audience"] = _f("novel_audience") or "adult"
+            fields["chapters"] = _f("novel_chapters") or "20"
 
     # The customer's raw entry may carry a leading colon or a stray byline. The
     # legacy generator normalised these before anything downstream saw them; the

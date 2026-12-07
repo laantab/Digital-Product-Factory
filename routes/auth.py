@@ -11,6 +11,7 @@ not.
 """
 from __future__ import annotations
 
+import os
 import threading
 import time
 
@@ -177,6 +178,9 @@ def login():
     if not row or not _check_password(password, row["password_hash"]):
         _record_login_failure(email)
         return jsonify({"ok": False, "error": _BAD_LOGIN}), 401
+    if os.getenv("RENDER", "").strip().lower() in {"true", "1"} and row.get("role") != "admin":
+        _record_login_failure(email)
+        return jsonify({"ok": False, "error": _BAD_LOGIN}), 401
     if not row["active"]:
         return jsonify({"ok": False, "error": "This account has been deactivated."}), 403
     _clear_login_failures(email)
@@ -330,7 +334,11 @@ _SIGNIN_PAGE = """<!doctype html>
 
 @auth_bp.get("/signin")
 def signin_page():
-    resp = make_response(_SIGNIN_PAGE)
+    page = _SIGNIN_PAGE
+    if os.getenv("RENDER", "").strip().lower() in {"true", "1"}:
+        page = page.replace("<section>\n <h2>Create an account</h2>", "<section hidden>")
+        page = page.replace("<h2>Sign in</h2>", "<h2>Factory owner sign in</h2>")
+    resp = make_response(page)
     resp.headers["Content-Type"] = "text/html; charset=utf-8"
     resp.headers["Cache-Control"] = "no-store"
     resp.headers["X-Frame-Options"] = "DENY"

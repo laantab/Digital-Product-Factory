@@ -1,0 +1,53 @@
+name: Premium cover generator protected suites
+
+on:
+  pull_request:
+    paths:
+      - 'services/cover_agent.py'
+      - 'tests/test_cover_source_policy.py'
+      - 'command_center/function_lock_registry.json'
+      - 'VERSION'
+      - 'CHANGELOG.md'
+      - '.github/workflows/premium-cover-protected.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  protected-cover-contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      FACTORY_TEST_MODE: '1'
+      FACTORY_DB_BACKEND: sqlite
+      OPENAI_API_KEY: ''
+      ANTHROPIC_API_KEY: ''
+      TAVILY_API_KEY: ''
+      PEXELS_API_KEY: ''
+      UNSPLASH_ACCESS_KEY: ''
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install offline test dependencies
+        run: python -m pip install -r requirements.txt pytest==8.4.1 playwright==1.56.0
+      - name: Install Chromium for protected browser acceptance
+        run: python -m playwright install --with-deps chromium
+      - name: Run all affected protected cover suites
+        run: |
+          python - <<'PY'
+          import json, subprocess, sys
+          with open('command_center/function_lock_registry.json', encoding='utf-8') as f:
+              functions = json.load(f)['functions']
+          names = ('ebook', 'word_search', 'crossword', 'coloring_book')
+          files = list(dict.fromkeys(
+              path for name in names for path in functions[name]['protected_test_files']
+          ))
+          if 'tests/test_cover_source_policy.py' not in files:
+              files.append('tests/test_cover_source_policy.py')
+          sys.exit(subprocess.call([sys.executable, '-m', 'pytest', '-q', *files]))
+          PY

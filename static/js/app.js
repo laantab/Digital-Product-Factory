@@ -50,6 +50,36 @@ const PRODUCT_TYPES = [
       { name: "ebook_title", label: "Ebook title", type: "text", required: true },
       { name: "author_brand", label: "Author name", type: "text", required: true, placeholder: "e.g. Jordan Lee" },
       { name: "topic", label: "Topic / niche", type: "text", required: true },
+      { name: "book_mode", label: "Book generator", type: "select", ownerOnly: true, default: "standard", options: [
+        { value: "standard", label: "Standard ebook" },
+        { value: "children", label: "Children's book" },
+        { value: "novel", label: "Novel" },
+      ], hint: "Owner tools: choose a story workflow. Standard ebook creation stays unchanged." },
+      { name: "children_format", label: "Children's format", type: "select", ownerOnly: true, modes: ["children"], default: "picture_book", options: [
+        { value: "picture_book", label: "Picture book (ages 3–7)" },
+        { value: "early_reader", label: "Early reader / chapter book (ages 6–12)" },
+      ] },
+      { name: "child_age_band", label: "Reader age", type: "select", ownerOnly: true, modes: ["children"], default: "3–5", options: ["3–5", "6–8", "9–12"] },
+      { name: "personalized_story", label: "Personalized story: make a child the star?", type: "select", ownerOnly: true, modes: ["children"], default: "No", options: ["No", "Yes"], hint: "Yes adds a parent-provided child character to the story. The first version uses a description; it does not require a photo." },
+      { name: "child_protagonist_name", label: "Child's first name or chosen nickname", type: "text", ownerOnly: true, modes: ["children"], placeholder: "e.g. Jordan", hint: "Required only when Personalized story is Yes. Avoid a full legal name." },
+      { name: "child_pronouns", label: "Character pronouns", type: "select", ownerOnly: true, modes: ["children"], default: "Use the child's name", options: ["Use the child's name", "he/him", "she/her", "they/them"] },
+      { name: "child_appearance", label: "Character appearance", type: "textarea", ownerOnly: true, modes: ["children"], placeholder: "Optional visual details to keep consistent in the story and illustration descriptions." },
+      { name: "child_interests", label: "Child's interests", type: "textarea", ownerOnly: true, modes: ["children"], placeholder: "Optional interests to weave into the adventure." },
+      { name: "children_scenes", label: "Story scenes / spreads", type: "select", ownerOnly: true, modes: ["children"], default: "12", options: ["8", "10", "12", "14"] },
+      { name: "story_premise", label: "Story idea", type: "textarea", ownerOnly: true, modes: ["children", "novel"], placeholder: "What happens, and what makes this story special?" },
+      { name: "story_characters", label: "Main characters", type: "textarea", ownerOnly: true, modes: ["children", "novel"], placeholder: "Names, traits, relationships, and what each character wants." },
+      { name: "story_setting", label: "Setting / story world", type: "textarea", ownerOnly: true, modes: ["children", "novel"], placeholder: "Where and when the story takes place." },
+      { name: "story_theme", label: "Theme or lesson", type: "text", ownerOnly: true, modes: ["children", "novel"], placeholder: "e.g. courage, belonging, second chances" },
+      { name: "illustration_style", label: "Illustration direction", type: "text", ownerOnly: true, modes: ["children"], placeholder: "e.g. warm watercolor, consistent character design" },
+      { name: "novel_genre", label: "Novel genre", type: "select", ownerOnly: true, modes: ["novel"], default: "mystery", options: ["mystery", "romance", "fantasy", "science fiction", "historical", "thriller", "faith", "literary", "other"] },
+      { name: "novel_audience", label: "Novel audience", type: "select", ownerOnly: true, modes: ["novel"], default: "adult", options: ["adult", "young adult"] },
+      { name: "narrative_pov", label: "Point of view", type: "select", ownerOnly: true, modes: ["novel"], default: "third person limited", options: ["first person", "third person limited", "third person omniscient"] },
+      { name: "novel_tense", label: "Narrative tense", type: "select", ownerOnly: true, modes: ["novel"], default: "past", options: ["past", "present"] },
+      { name: "novel_chapters", label: "Number of chapters", type: "select", ownerOnly: true, modes: ["novel"], default: "20", options: ["12", "16", "20", "24"] },
+      { name: "novel_word_target", label: "Target manuscript length", type: "select", ownerOnly: true, modes: ["novel"], default: "60000", options: [
+        { value: "40000", label: "40,000 words" }, { value: "60000", label: "60,000 words" },
+        { value: "80000", label: "80,000 words" },
+      ] },
       { name: "theme_id", label: "Choose your ebook template", type: "select", default: "studio_clean", options: [
         { value: "warm_wellness", label: "Warm Wellness" },
         { value: "modern_practical", label: "Modern Business" },
@@ -4002,16 +4032,22 @@ function selectFactoryType(id) {
          <p>${escapeHtml(t.guide)}</p>
        </div>`
     : "";
+  const visibleFields = t.fields.filter((f) =>
+    (!f.ownerOnly || window.FACTORY_ADMIN_MODE === true)
+  );
   form.innerHTML =
     guide +
-    t.fields
+    visibleFields
       .map((f) => {
         const span = f.type === "textarea" ? "sm:col-span-2" : "";
         const req = f.required ? ' <span class="text-rose-500">*</span>' : "";
         const hint = f.hint
           ? `<p class="mt-1 text-xs text-slate-500">${escapeHtml(f.hint)}</p>`
           : "";
-        return `<div class="${span}">
+        const standardOnly = new Set(["topic", "theme_id", "audience", "chapters", "tone", "reading_level", "use_research", "research_notes", "include_worksheets"]);
+        const allowedModes = f.modes || (standardOnly.has(f.name) ? ["standard"] : null);
+        const modeAttr = allowedModes ? ` data-ebook-modes="${allowedModes.join(",")}"` : "";
+        return `<div class="${span}"${modeAttr}>
         <label class="block text-xs font-medium text-slate-600 mb-1">${f.label}${req}</label>
         ${fieldControl(f)}
         ${hint}
@@ -4024,6 +4060,19 @@ function selectFactoryType(id) {
   const factoryBtn = document.getElementById("factoryBtn");
   if (factoryBtn) {
     factoryBtn.textContent = id === "ebook" ? "Build My Ebook" : "Generate Product";
+  }
+
+  if (id === "ebook") {
+    const modeSelect = form.querySelector('[name="book_mode"]');
+    const updateModeFields = () => {
+      const mode = modeSelect?.value || "standard";
+      form.querySelectorAll("[data-ebook-modes]").forEach((node) => {
+        const allowed = (node.dataset.ebookModes || "").split(",");
+        node.classList.toggle("hidden", !allowed.includes(mode));
+      });
+    };
+    modeSelect?.addEventListener("change", updateModeFields);
+    updateModeFields();
   }
 
   // ── COLORING BOOK: auto-manage pages field for Single Sheet ──────────────
@@ -6339,15 +6388,25 @@ async function runProduct() {
   if (!factoryType) return toast("Pick a product type first", "error");
   const t = productType(factoryType);
   const fields = collectFactoryFields();
-  const requiredMissing = t.fields.filter((f) => f.required && !(fields[f.name] || "").trim());
+  const storyMode = factoryType === "ebook" && ["children", "novel"].includes(fields.book_mode);
+  const requiredMissing = t.fields.filter((f) =>
+    ((f.required && !(storyMode && f.name === "topic")) ||
+      (storyMode && f.name === "story_premise")) &&
+    !(fields[f.name] || "").trim()
+  );
   if (requiredMissing.length) return toast(`${requiredMissing[0].label} is required`, "error");
   if (factoryType === "ebook") {
     // The customer's Visuals choice still decides whether photographs are
     // fetched; the orchestrator reads these from the stored fields.
     const automatic = String(fields.include_images || "Yes").toLowerCase() !== "no";
+    const visualChapterCount = fields.book_mode === "children"
+      ? fields.children_scenes
+      : fields.book_mode === "novel"
+        ? fields.novel_chapters
+        : fields.chapters;
     if (automatic) {
       fields.visuals_authorized = "true";
-      fields.visual_budget_cap_usd = String(_ebookMaxVisualCost(fields.chapters));
+      fields.visual_budget_cap_usd = String(_ebookMaxVisualCost(visualChapterCount));
     } else {
       fields.visuals_authorized = "false";
       fields.visual_budget_cap_usd = "0";

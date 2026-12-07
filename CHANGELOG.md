@@ -1,3 +1,14 @@
+## 1.9.97 — Private children’s books
+
+### What changed
+The hosted Factory requires an active administrator session. Registration is closed. The owner can select picture books, early readers and optional personalized characters in the Ebook product form.
+
+### What was fixed
+Integrated story planning and cover changes with saved-project recovery and bounded-memory review.
+
+### Do the steps change?
+Sign in with the existing administrator account. Choose Product Factory, Ebook, then Children's book under Book generator.
+
 ## 1.9.96 — Keep release review within the web worker memory limit
 
 ### What changed
@@ -503,6 +514,23 @@ run passed3468 tests and failed one release-note heading contract, corrected in
 this entry. Additional image and cover-preview checks passed92 cases before
 follow-up brief/capacity corrections. Final full release, fresh default-size
 writing, Windows GPU execution and production acceptance remain pending.
+## 1.9.69 — Owner-only children’s book and novel generators
+
+### What changed
+The Ebook Builder has additive owner-only workflows for children’s books and novels. Children’s books support picture-book or early-reader formats, age bands, story bible details, theme, scene count and illustration direction. Novel settings include genre, adult or young adult readership, point of view, tense, chapter count and a 40,000–80,000 word target.
+
+Both modes use the existing resumable Ebook Project workflow, approval and spending controls, cover, design, preview, preflight and export stages. Story planning does not run web research. Fiction-specific prompts and deterministic chapter and export checks preserve scene purpose, continuity, age suitability, manuscript length and clean production text. The standard nonfiction Ebook path remains on its existing contract.
+
+### Scope and checks
+The story modes are hidden from customer accounts and enforced server-side by the Factory owner gate. New coverage is included in the acceptance manifest. No paid provider or image-generation calls were made by this change. This is a draft upgrade pending the GitHub release checks and owner review.
+
+## 1.9.68 — Genre-aware premium ebook cover art
+
+### What changed
+Ebook cover image prompts now add a genre-specific retail art direction for mystery, romance, speculative fiction, faith, parenting and education, history, food, nature, wellness, and business. The prompt calls for one clear focal subject, layered visual depth, refined color, and a calm title area while keeping all cover wording in the editable text overlay.
+
+### Scope and checks
+The new art direction is limited to photo-based Ebook covers. Word Search, Crossword, and Coloring Book prompt behavior stays on its existing path. Manual image direction remains part of the final prompt. No paid image-generation calls are made by this change.
 
 ## 1.9.67 — Continue saved ebooks and verify both final downloads
 

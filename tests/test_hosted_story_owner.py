@@ -1,0 +1,32 @@
+from unittest.mock import patch
+import os
+from tests.test_auth_phase_a import _FreshDb, app_module
+import database
+
+
+class HostedOwner(_FreshDb):
+    def test_private_story_project(self):
+        self.register("owner@example.com")
+        other = app_module.app.test_client()
+        self.register("reader@example.com", client=other)
+        guest = app_module.app.test_client()
+        with patch.dict(os.environ, {"RENDER": "true", "ADMIN_MODE": "0"}):
+            self.assertEqual(guest.get("/").location, "/auth/signin")
+            self.assertIn(b"Factory owner sign in", guest.get("/auth/signin").data)
+            self.assertEqual(guest.post("/auth/register", json={}).status_code, 403)
+            self.assertEqual(guest.post("/generate-product", json={}).status_code, 401)
+            self.assertEqual(other.post("/generate-product", json={}).status_code, 403)
+            self.assertEqual(self.login("reader@example.com", client=guest).status_code, 401)
+            self.assertEqual(self.login("owner@example.com", client=guest).status_code, 200)
+            self.assertIn(b"FACTORY_ADMIN_MODE = true", guest.get("/").data)
+            fields = dict(book_mode="children", children_scenes="8", personalized_story="Yes",
+                          ebook_title="The Lost Moon", author_brand="Test Author",
+                          story_premise="A child helps a firefly find the moon.", include_images="No")
+            def start():
+                return guest.post("/generate-product", json=dict(product_type="ebook", fields=fields))
+            self.assertEqual(start().status_code, 400)
+            fields["child_protagonist_name"] = "Pip"
+            response = start()
+            self.assertEqual(response.status_code, 200, response.data[:300])
+            project = database.get_project(response.get_json()["project_id"])
+            self.assertEqual(project["data"]["fields"]["child_protagonist_name"], "Pip")

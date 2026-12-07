@@ -118,8 +118,20 @@ def run_ebook_quality_pipeline(
         blocking.append("Add an author name before export.")
 
     # 2. Content quality agent
+    mode = str(fields.get("book_mode") or "standard")
+    if mode == "children":
+        story_min_words = 1200 if fields.get("children_format", "picture_book") == "picture_book" else 4000
+    elif mode == "novel":
+        target = int(fields.get("novel_word_target") or 60000) if str(fields.get("novel_word_target") or "60000").isdigit() else 60000
+        story_min_words = int(target * 0.65)
+    else:
+        story_min_words = 0
     content_qa = validate_ebook_content(
-        md_text=manuscript, contract=contract, title=title
+        md_text=manuscript,
+        contract=contract,
+        title=title,
+        book_mode=mode,
+        minimum_story_words=story_min_words,
     )
     content_score = float(getattr(content_qa, "score", 0) or 0)
     content_passed = bool(getattr(content_qa, "passed", content_score >= 70))
