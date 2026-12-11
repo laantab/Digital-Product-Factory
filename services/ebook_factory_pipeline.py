@@ -1146,7 +1146,7 @@ def fill_missing_photograph_quota(
     review = validate_visual_plan_typed(visual_plan, content_md=md, title=title, topic=topic)
     needs_photo = {
         item["chapter"] for item in review["unresolved_visual_requirements"]
-        if CATEGORY_PHOTO in item["allowed_categories"]
+        if md.strip() and CATEGORY_PHOTO in item["allowed_categories"]
     }
     if shortfall <= 0 and not needs_photo:
         return visual_plan

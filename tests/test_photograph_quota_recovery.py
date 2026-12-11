@@ -89,3 +89,19 @@ def test_no_configured_source_does_not_commission_missing_slots():
         pipeline.fill_missing_photograph_quota(value, package_id='offline')
     assert value == before
     stock.assert_not_called()
+
+
+def test_chapter_needing_demonstration_can_get_free_photo_after_quota_is_met():
+    value = plan()
+    for index in (1, 2):
+        aid = value['chapters'][index]['aids'][0]
+        value['chapters'][index]['aids'] = [photo({**aid, 'type': 'photo', 'source': 'pexels'})]
+    chapters = value["chapters"]
+    manuscript = "\n\n".join("## " + c["chapter"] + "\n\n" + c["chapter_body"] for c in chapters)
+    with patch('services.image_sources.configured_providers', return_value=('pexels',)), \
+         patch.object(pipeline, '_photo_already_stored', return_value=True), \
+         patch.object(pipeline, 'fill_photo_aid_from_pexels', side_effect=photo) as stock:
+        pipeline.fill_missing_photograph_quota(value, package_id='garden', title='Container Gardening',
+                                               topic='gardening', data={'content': manuscript})
+    assert stock.call_count == 3
+    assert all(c["aids"][-1]["type"] == "photo" for c in chapters)
