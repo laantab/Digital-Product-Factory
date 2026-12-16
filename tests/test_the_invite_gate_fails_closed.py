@@ -1,4 +1,4 @@
-"""Access control must never be off by accident -- on the live site.
+"""Access control must never be off by accident on a hosted Factory.
 
 _invite_code_required() returned "" when FACTORY_INVITE_CODE was unset, and
 _invite_gate() then returned None immediately, so one unset or mistyped
@@ -11,6 +11,10 @@ The refusal applies to a hosted service only -- Render sets RENDER=true on
 every service it runs. A Factory started on somebody's own machine stays open,
 which is what .env.example has always promised. Turning the live site open
 stays possible; it just has to be said out loud, with FACTORY_OPEN_ACCESS=1.
+
+The hosted private release now requires an active owner session. Its home
+page may redirect to the public owner sign-in page, but protected routes
+still must refuse requests without that session.
 
 This module deliberately does NOT reload app.py. Reloading it rebinds the
 module while other test modules still hold the original Flask app, and the
@@ -57,7 +61,14 @@ class TheInviteGateFailsClosedTests(unittest.TestCase):
     def test_a_hosted_site_with_nothing_configured_refuses_every_request(self):
         with _env(RENDER="true", FACTORY_INVITE_CODE="", FACTORY_OPEN_ACCESS=""):
             self.assertTrue(app_module._access_control_is_unconfigured())
-            for path in ("/", "/projects", "/admin/backup-db"):
+            home = self.client.get("/")
+            self.assertEqual(home.status_code, 302)
+            self.assertEqual(home.headers["Location"], "/auth/signin")
+            signin = self.client.get("/", follow_redirects=True)
+            self.assertEqual(signin.status_code, 200)
+            self.assertIn(b"Factory owner sign in", signin.data)
+
+            for path in ("/projects", "/admin/backup-db"):
                 r = self.client.get(path)
                 self.assertIn(
                     r.status_code, (401, 403, 404, 405, 503),
