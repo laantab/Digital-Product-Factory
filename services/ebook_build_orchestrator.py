@@ -1374,6 +1374,26 @@ def resume_build(project_id: int) -> dict:
     if held_after(data, state):
         clear_pause(data)
 
+    # Pre-export exceptions save their report separately; a final review of
+    # rendered files can instead return findings in editor_in_chief.
+    review = data.get("editor_in_chief_pre_export") or data.get("editor_in_chief") or {}
+    findings = review.get("findings") or []
+    if (stage == "export" and state.get("failed")
+            and any(f.get("code") == "VIS_REQUIREMENT_UNMET" for f in findings)):
+        from services.ebook_project_workspace import (
+            STATUS_NEEDS_CORRECTION, STATUS_NOT_STARTED, set_stage_status,
+        )
+
+        # Rebuild the affected interior with the saved manuscript and cover.
+        ws = data["ebook_workspace"]
+        set_stage_status(ws, "visuals", STATUS_NEEDS_CORRECTION,
+                         note="Final review requested chapter visual corrections")
+        for dependent in ("design", "preview", "preflight", "export"):
+            set_stage_status(ws, dependent, STATUS_NOT_STARTED,
+                             note="Rebuild after chapter visual corrections")
+        stage = "visuals"
+        _stage_record(state, stage)["status"] = FAILED_RECOVERABLE
+
     rec = _stage_record(state, stage)
     if rec.get("status") != COMPLETE:
         rec["status"] = NOT_STARTED

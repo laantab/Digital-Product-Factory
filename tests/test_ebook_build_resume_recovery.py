@@ -427,3 +427,18 @@ def test_a_completed_hold_is_paused_even_when_resume_just_updated_the_timestamp(
     activity = orch.activity_for(project["id"], data)
     assert activity["spinning"] is False
     assert activity["state"] == orch.ACTIVITY_STALLED
+
+
+@pytest.mark.parametrize("report_key", ["editor_in_chief_pre_export", "editor_in_chief"])
+def test_resume_reopens_visuals_after_final_editorial_rejection(report_key):
+    data = _project_data(ALL_STAGES[:-1], {"failed": True, "stages": {}})
+    data[report_key] = {"findings": [{"code": "VIS_REQUIREMENT_UNMET"}]}
+    data["content"] = "Preserved manuscript"
+    project = _make("Resume visual correction", data)
+    orch.resume_build(project["id"])
+    saved = database.get_project(project["id"])["data"]
+    assert orch.next_incomplete_stage(saved) == "visuals"
+    assert orch.stage_is_validated(saved, "manuscript")
+    assert orch.stage_is_validated(saved, "cover")
+    assert not orch.stage_is_validated(saved, "preflight")
+    assert saved["content"] == "Preserved manuscript"
