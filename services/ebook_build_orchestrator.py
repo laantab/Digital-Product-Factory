@@ -1374,7 +1374,10 @@ def resume_build(project_id: int) -> dict:
     if held_after(data, state):
         clear_pause(data)
 
-    findings = (data.get("editor_in_chief") or {}).get("findings") or []
+    # Pre-export exceptions save their report separately; a final review of
+    # rendered files can instead return findings in editor_in_chief.
+    review = data.get("editor_in_chief_pre_export") or data.get("editor_in_chief") or {}
+    findings = review.get("findings") or []
     if (stage == "export" and state.get("failed")
             and any(f.get("code") == "VIS_REQUIREMENT_UNMET" for f in findings)):
         from services.ebook_project_workspace import (
