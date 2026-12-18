@@ -344,6 +344,13 @@ def signin_page():
         return "", 405
     page = _SIGNIN_PAGE
     if os.getenv("RENDER", "").strip().lower() in {"true", "1"}:
+        # Google verifies the public landing page reached by the signed-out home redirect.
+        # This is public ownership proof, not a credential or an authentication exception.
+        import re
+        verification = os.getenv("FACTORY_GOOGLE_SITE_VERIFICATION", "").strip()
+        if re.fullmatch(r"[A-Za-z0-9_-]{1,128}", verification):
+            tag = f'<meta name="google-site-verification" content="{verification}">'
+            page = page.replace("</head>", tag + "\n</head>", 1)
         page = page.replace("<section>\n <h2>Create an account</h2>", "<section hidden>")
         page = page.replace("<h2>Sign in</h2>", "<h2>Factory owner sign in</h2>")
         page = page.replace('</form>', '</form><p><a href="/auth/signin?recovery=1">Forgot password? Enter recovery code</a></p>', 1)

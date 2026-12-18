@@ -1,0 +1,45 @@
+name: Site ownership and full release validation
+
+on:
+  pull_request:
+    paths:
+      - 'routes/auth.py'
+      - 'tests/test_the_invite_gate_fails_closed.py'
+      - '.github/workflows/site-ownership-verification.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verification-and-release:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      FACTORY_TEST_MODE: '1'
+      OPENAI_API_KEY: ''
+      TAVILY_API_KEY: ''
+      AI_INTEGRATIONS_OPENAI_API_KEY: ''
+      PEXELS_API_KEY: ''
+      FACTORY_GOOGLE_SITE_VERIFICATION: ''
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Install offline test dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Install Chromium for browser acceptance
+        run: python -m playwright install chromium
+      - name: Run authentication and isolation regression tests
+        run: python -m pytest -q tests/test_the_invite_gate_fails_closed.py tests/test_customer_account_isolation.py
+      - name: Run full Factory release gate
+        run: python scripts/run_factory_tests.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: site-ownership-release-evidence
+          path: test-results/
+          if-no-files-found: ignore
