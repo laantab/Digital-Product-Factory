@@ -45,14 +45,12 @@ def _clean_sentence(text: str) -> str:
 
 
 def _prose_paragraphs(markdown: str):
-    """Yield prose paragraphs, leaving headings, lists, tables and code alone."""
-    chunks = re.split(r"\n\s*\n", str(markdown or ""))
+    """Yield prose and whether it introduces an immediately following Markdown list."""
+    chunks = [chunk.strip() for chunk in re.split(r"\n\s*\n", str(markdown or ""))
+              if chunk.strip()]
     in_fence = False
     fence_char = ""
-    for chunk in chunks:
-        value = chunk.strip()
-        if not value:
-            continue
+    for index, value in enumerate(chunks):
         if re.match(r"^(`{3,}|~{3,})", value):
             marker = value[0]
             if not in_fence:
@@ -64,7 +62,11 @@ def _prose_paragraphs(markdown: str):
             continue
         if re.match(r"^\d+[.)]\s", value):
             continue
-        yield value
+        next_chunk = chunks[index + 1] if index + 1 < len(chunks) else ""
+        list_intro = value.endswith(":") and bool(
+            re.match(r"^(?:[-*+]\s+\S|\d+[.)]\s+\S)", next_chunk)
+        )
+        yield value, list_intro
 
 
 def review_before_pdf(data: dict, *, rendered_html: str = "") -> dict:
@@ -76,7 +78,7 @@ def review_before_pdf(data: dict, *, rendered_html: str = "") -> dict:
     # Check full sentence duplication across the manuscript, including cases
     # where the repeated sentence is separated into different paragraphs.
     seen: dict[str, int] = {}
-    for paragraph in _prose_paragraphs(manuscript):
+    for paragraph, _list_intro in _prose_paragraphs(manuscript):
         for sentence in re.split(r"(?<=[.!?])\s+", paragraph):
             normalized = _clean_sentence(sentence)
             if len(normalized.split()) >= 9:
@@ -92,11 +94,11 @@ def review_before_pdf(data: dict, *, rendered_html: str = "") -> dict:
 
     # Catch a prose paragraph cut off at a conjunction/article/preposition.
     # It is a review flag, never an automatic completion of missing author text.
-    for index, paragraph in enumerate(_prose_paragraphs(manuscript), 1):
+    for index, (paragraph, list_intro) in enumerate(_prose_paragraphs(manuscript), 1):
         words = re.findall(r"[A-Za-z]+", paragraph)
         has_terminal_punctuation = bool(re.search(r"[.!?…][\"”’')\]]*\s*$", paragraph))
         if (len(words) >= 8 and words[-1].lower() in _DANGLING_ENDINGS
-                and not has_terminal_punctuation):
+                and not has_terminal_punctuation and not list_intro):
             findings.append({
                 "code": "INCOMPLETE_PARAGRAPH", "severity": "major",
                 "summary": "A prose paragraph appears to stop before its sentence is complete.",
