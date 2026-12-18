@@ -109,3 +109,28 @@ def test_blocked_report_is_exposed_by_the_build_status_payload():
     }
     payload = status_payload({"editor_in_chief_pre_export": report}, 37)
     assert payload["editor_in_chief_pre_export"] == report
+
+def test_real_markdown_list_introductions_do_not_block_preview():
+    for marker in ("- Draft a message", "* Draft a message", "+ Draft a message",
+                   "1. Draft a message", "1) Draft a message", "- [ ] Draft a message"):
+        content = "A useful writing assistant can save time on:\n\n" + marker
+        report = review_before_pdf({"content": content})
+        assert report["status"] == "PASS", report["findings"]
+
+
+def test_colon_without_a_following_list_still_blocks_and_unfinished_prose_is_not_ignored():
+    for content in (
+        "A useful writing assistant can save time on:",
+        "A useful writing assistant can save time on:\n\n## Next chapter",
+        "A useful writing assistant can save time on\n\n- Draft a message",
+        "A useful writing assistant can save time on:\n\nThis is ordinary prose.",
+    ):
+        report = review_before_pdf({"content": content})
+        assert "INCOMPLETE_PARAGRAPH" in {finding["code"] for finding in report["findings"]}
+
+
+def test_identical_introduction_without_its_list_is_still_checked():
+    intro = "A careful assistant can help save valuable time on:"
+    report = review_before_pdf({"content": intro + "\n\n- Draft a message\n\n" + intro})
+    codes = [finding["code"] for finding in report["findings"]]
+    assert codes.count("INCOMPLETE_PARAGRAPH") == 1

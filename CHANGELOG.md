@@ -1,3 +1,14 @@
+## 1.9.98 — Keep valid list introductions from blocking ebook previews
+
+### What changed
+The pre-export editorial check recognizes a colon followed immediately by a real Markdown list as a legitimate introduction.
+
+### What was fixed
+A valid introduction ending in a connecting word such as ‘on:’ could stop an otherwise accepted manuscript at preview. Genuine unfinished prose, repeated sentences, production copy and truncated links are still checked. This does not alter the rendering engine or bypass editorial review.
+
+### Do the steps change?
+No. Continue to review the finished preview before export.
+
 ## 1.9.97 — Private children’s books
 
 ### What changed
