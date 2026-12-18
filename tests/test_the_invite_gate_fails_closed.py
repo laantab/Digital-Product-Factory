@@ -75,6 +75,28 @@ class TheInviteGateFailsClosedTests(unittest.TestCase):
                     f"{path} was served with no access control configured",
                 )
 
+    def test_hosted_site_ownership_metadata_keeps_private_routes_closed(self):
+        with _env(RENDER="true", FACTORY_GOOGLE_SITE_VERIFICATION="test_verification-0123",
+                  FACTORY_INVITE_CODE="", FACTORY_OPEN_ACCESS=""):
+            response = self.client.get("/", follow_redirects=True)
+            self.assertEqual(response.status_code, 200)
+            tag = b'<meta name="google-site-verification" content="test_verification-0123">'
+            self.assertIn(tag, response.data.split(b"</head>", 1)[0])
+            self.assertEqual(response.headers["Cache-Control"], "no-store")
+            self.assertIn(self.client.get("/projects").status_code, (401, 403))
+            self.assertEqual(self.client.post("/auth/register", json={}).status_code, 403)
+
+    def test_ownership_metadata_is_absent_unless_hosted_and_valid(self):
+        cases = (("true", ""), ("true", '\"><script>alert(1)</script>'), ("", "valid-token"))
+        for hosted, token in cases:
+            with self.subTest(hosted=hosted, token=token):
+                with _env(RENDER=hosted, FACTORY_GOOGLE_SITE_VERIFICATION=token,
+                          FACTORY_ACCESS_MODE="", FACTORY_INVITE_CODE="", FACTORY_OPEN_ACCESS=""):
+                    response = self.client.get("/auth/signin")
+                    self.assertEqual(response.status_code, 200)
+                    self.assertNotIn(b'name="google-site-verification"', response.data)
+                    self.assertNotIn(b"<script>alert(1)</script>", response.data)
+
     def test_a_factory_on_a_laptop_is_not_refused(self):
         """RENDER unset means somebody's own machine, not the live site."""
         with _env(RENDER="", FACTORY_INVITE_CODE="", FACTORY_OPEN_ACCESS=""):

@@ -1,3 +1,14 @@
+## 1.9.98 — Verify ownership of hosted Factory
+
+### What changed
+The public owner sign-in page can expose a configured, strictly validated Google Search Console ownership tag. It is off by default, and no verification value is embedded in source control.
+
+### What was fixed
+Site ownership can be confirmed without making projects, registration or administrative routes public.
+
+### Do the steps change?
+No Factory customer steps change. Only the site owner can complete Google's verification and security review.
+
 ## 1.9.97 — Private children’s books
 
 ### What changed
