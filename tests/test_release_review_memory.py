@@ -154,3 +154,14 @@ def test_timeline_numbers_distinguish_milestones_without_disabling_duplicate_che
     aid["items"] = ["First 30 days - Renters and homeowners"] * 2
     assert any(f.code == "CHART_REPEATED_POINTS" for f in rr.chart_wording_findings(
         aid, page=48, chapter="Action plan"))
+
+
+def test_windows_release_cleanup_does_not_load_glibc(monkeypatch):
+    import ctypes
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(rr, "os", SimpleNamespace(name="nt"))
+    def no_glibc(*args, **kwargs):
+        raise AssertionError("Windows must not load glibc malloc_trim")
+    monkeypatch.setattr(ctypes, "CDLL", no_glibc)
+    rr._release_review_memory()
