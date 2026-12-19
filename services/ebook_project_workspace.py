@@ -1131,6 +1131,17 @@ def workspace_public_view(project: dict) -> dict[str, Any]:
     design_view = _design_view(data)
     if not isinstance(design_view, dict):
         design_view = {}
+    # Reuse this response's visual readiness result; the review already ran
+    # the same validator after hydration. Never cache across requests.
+    visual_review = design_view.get("visual_review") or {}
+    visuals_ready = visual_review.get("readiness_ok") if isinstance(visual_review, dict) else None
+
+    def current_visuals_ready() -> bool:
+        nonlocal visuals_ready
+        if not isinstance(visuals_ready, bool):
+            visuals_ready = _visuals_ready(data)
+        return visuals_ready
+
     cover_obj = design_view.get("cover")
     if not isinstance(cover_obj, dict):
         cover_obj = {}
@@ -1207,23 +1218,23 @@ def workspace_public_view(project: dict) -> dict[str, Any]:
             and bool(data.get("content") or data.get("ebook")),
             "approve_manuscript_enabled": can_approve,
             "visuals_enabled": is_approved(ws, "manuscript"),
-            "cover_enabled": is_approved(ws, "visuals") and _visuals_ready(data),
+            "cover_enabled": is_approved(ws, "visuals") and current_visuals_ready(),
             "design_enabled": is_approved(ws, "cover") and quality_status == QUALITY_PASS,
             "preview_enabled": is_approved(ws, "design")
             and is_approved(ws, "visuals")
-            and _visuals_ready(data),
+            and current_visuals_ready(),
             "approve_preview_enabled": is_approved(ws, "design")
             and is_approved(ws, "visuals")
-            and _visuals_ready(data)
+            and current_visuals_ready()
             and not is_approved(ws, "preview")
             and bool(data.get("ebook_preview_html") or data.get("preview_html"))
             and preview_opened_matches_current(data),
-            "preflight_enabled": is_approved(ws, "preview") and _visuals_ready(data),
+            "preflight_enabled": is_approved(ws, "preview") and current_visuals_ready(),
             "export_enabled": str(data.get("release_status") or "").upper() == "PASS"
             and data.get("export_ready") is True
             and str((data.get("ebook_design_preflight") or {}).get("status") or "").upper() == "PASS"
             and is_approved(ws, "preflight")
-            and _visuals_ready(data),
+            and current_visuals_ready(),
         },
         "manuscript": {
             "status": stage_status(ws, "manuscript"),

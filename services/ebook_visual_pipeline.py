@@ -3324,6 +3324,7 @@ def visual_review_payload(data: dict) -> dict[str, Any]:
         "findings": customer_findings,
         "technical_findings": list(report.findings),
         "approvable": approvable,
+        "readiness_ok": bool(report.ok),
         "required_count": report.required_count,
         "resolved_count": report.resolved_count,
         "plan_source": plan.get("source") if isinstance(plan, dict) else "",
