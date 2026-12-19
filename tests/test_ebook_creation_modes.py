@@ -119,7 +119,7 @@ def test_automatic_build_reaches_real_pdf_and_zip_without_choice_pauses(monkeypa
 
 
 def test_recommendation_button_starts_the_complete_build_and_custom_form_offers_six_styles():
-    source = (Path(__file__).resolve().parents[1] / 'static/js/app.js').read_text()
+    source = (Path(__file__).resolve().parents[1] / 'static/js/app.js').read_text(encoding='utf-8')
     body = source.split('async function buildThisProduct()', 1)[1].split('async function runFactoryMarketAdvantage()', 1)[0]
     branch = body.split('if (factoryId === "ebook")', 1)[1].split('go("factory")', 1)[0]
     assert 'await startEbookBuild({' in branch
