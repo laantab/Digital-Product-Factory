@@ -349,6 +349,9 @@ def chart_wording_findings(aid: dict, *, page: int | None, chapter: str) -> list
 def _release_review_memory() -> None:
     """Return freed request/image buffers before another large book scan."""
     gc.collect()
+    if os.name != "posix":
+        # malloc_trim is a glibc extension, not available on Windows.
+        return
     try:
         import ctypes
         trim = ctypes.CDLL(None).malloc_trim
