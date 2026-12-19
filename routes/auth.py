@@ -11,6 +11,7 @@ not.
 """
 from __future__ import annotations
 
+import os
 import threading
 import time
 
@@ -177,11 +178,18 @@ def login():
     if not row or not _check_password(password, row["password_hash"]):
         _record_login_failure(email)
         return jsonify({"ok": False, "error": _BAD_LOGIN}), 401
+    if os.getenv("RENDER", "").strip().lower() in {"true", "1"} and row.get("role") != "admin":
+        _record_login_failure(email)
+        return jsonify({"ok": False, "error": _BAD_LOGIN}), 401
     if not row["active"]:
         return jsonify({"ok": False, "error": "This account has been deactivated."}), 403
     _clear_login_failures(email)
     user = User(row)
+    from flask import session
+    import hashlib
+    session.clear()
     login_user(user)
+    session["credential_version"] = hashlib.sha256(row["password_hash"].encode()).hexdigest()
     return jsonify({"ok": True, "user": user.public()})
 
 
@@ -328,11 +336,98 @@ _SIGNIN_PAGE = """<!doctype html>
 """
 
 
-@auth_bp.get("/signin")
+@auth_bp.route("/signin", methods=["GET", "POST"])
 def signin_page():
-    resp = make_response(_SIGNIN_PAGE)
+    if request.args.get("recovery") == "1":
+        return _owner_reset()
+    if request.method == "POST":
+        return "", 405
+    page = _SIGNIN_PAGE
+    if os.getenv("RENDER", "").strip().lower() in {"true", "1"}:
+        page = page.replace("<section>\n <h2>Create an account</h2>", "<section hidden>")
+        page = page.replace("<h2>Sign in</h2>", "<h2>Factory owner sign in</h2>")
+        page = page.replace('</form>', '</form><p><a href="/auth/signin?recovery=1">Forgot password? Enter recovery code</a></p>', 1)
+    if request.args.get("changed") == "1":
+        page = page.replace("Sign in to your account.", "Password saved. Sign in below with your owner email and new password.")
+    resp = make_response(page)
     resp.headers["Content-Type"] = "text/html; charset=utf-8"
     resp.headers["Cache-Control"] = "no-store"
     resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["Referrer-Policy"] = "no-referrer"
     return resp
+
+
+def _owner_reset():
+    import hashlib
+    import hmac
+    from flask import session, redirect
+    from markupsafe import escape
+
+    def form(message="", status=200):
+        response = make_response("""<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factory owner recovery</title>
+<style>body{font:17px/1.5 system-ui;color:#173849;background:#f1f6f5;margin:6vh auto;max-width:26rem;padding:1rem}
+input,button{display:block;width:100%;box-sizing:border-box;padding:.8rem;margin:5px 0 18px;font:inherit;border:1px solid #748d90;border-radius:7px}
+button{color:white;background:#23624f}a{color:#185844}</style>
+<main><strong>Digital Product Factory</strong><h1>Reset owner password</h1>
+<p>Enter the one-time code sent to the owner’s email. Use 12 or more characters for your new password.</p>
+<p role="alert">""" + str(escape(message)) + """</p>
+<form method="post" action="/auth/signin?recovery=1">
+<label>Recovery code<input name="code" required autocomplete="one-time-code" maxlength="128"></label>
+<label>New password<input type="password" name="password" autocomplete="new-password" minlength="12" required></label>
+<label>Confirm new password<input type="password" name="confirm" autocomplete="new-password" minlength="12" required></label>
+<button>Save new password</button></form><a href="/auth/signin">Back to sign in</a></main></html>""", status)
+        if status != 200:
+            response.set_data(response.get_data(as_text=True).replace('<form method="post"', '<p><a href="/auth/signin?recovery=1">Try again</a></p><form hidden method="post"').replace('<h1>Reset owner password</h1>', '<h1>Password was not saved</h1>').replace('<p role="alert">', '<p role="alert" style="font-weight:bold;color:#942525">'))
+        response.headers.update({"Cache-Control":"no-store", "Referrer-Policy":"no-referrer",
+                                 "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"})
+        return response
+
+    if request.method == "GET":
+        return form()
+    if request.method != "POST":
+        return "", 405
+    if request.headers.get("Sec-Fetch-Site") == "cross-site":
+        return "", 403
+    email = os.getenv("FACTORY_RECOVERY_OWNER", "").strip().lower()
+    digest = os.getenv("FACTORY_RECOVERY_DIGEST", "")
+    expiry = os.getenv("FACTORY_RECOVERY_EXPIRY", "")
+    key = "owner-recovery"
+    if _login_is_blocked(key):
+        return form("Please wait before trying again.", 429)
+    code = request.form.get("code", "").strip()
+    invalid = "This code is invalid, expired or already used."
+    if not (email and code and expiry.isdigit() and time.time() < int(expiry)
+            and hmac.compare_digest(hashlib.sha256(code.encode()).hexdigest(), digest)):
+        _record_login_failure(key)
+        return form(invalid, 400)
+    password = request.form.get("password", "")
+    if len(password) < 12 or len(password.encode()) > 72 or password != request.form.get("confirm"):
+        return form("Passwords must match and be 12 characters to 72 bytes long.", 400)
+    hashed = _hash_password(password)
+    conn = database.get_conn()
+    try:
+        conn.execute("CREATE TABLE IF NOT EXISTS factory_used_resets (id TEXT PRIMARY KEY)")
+        used = conn.execute("INSERT INTO factory_used_resets (id) VALUES (?) ON CONFLICT (id) DO NOTHING", (digest,))
+        if used.rowcount != 1:
+            conn.rollback()
+            return form(invalid, 400)
+        updated = conn.execute("UPDATE users SET password_hash = ? WHERE email = ? AND role = 'admin' AND active = 1", (hashed, email))
+        if updated.rowcount != 1 and os.getenv("FACTORY_FIRST_OWNER_DIGEST") == digest:
+            # This one explicitly authorized invitation can initialize an empty
+            # account table. Never promote a user or replace a different admin.
+            updated = conn.execute(
+                "INSERT INTO users (email, password_hash, role, active, created_at) "
+                "SELECT ?, ?, 'admin', 1, ? WHERE NOT EXISTS (SELECT 1 FROM users)",
+                (email, hashed, database._now()),
+            )
+        if updated.rowcount != 1:
+            conn.rollback()
+            return form("No active administrator matches the recovery email. Contact the Factory operator.", 403)
+        conn.commit()
+    finally:
+        conn.close()
+    session.clear()
+    _clear_login_failures(email)
+    return redirect("/auth/signin?changed=1", code=303)

@@ -107,6 +107,30 @@ class EbookDesignExportTests(unittest.TestCase):
     def tearDown(self):
         self._client_patch.stop()
 
+    def test_workspace_reuses_readiness_per_response_without_weakening_gates(self):
+        data = build_acceptance_project_data()
+        ws = data["ebook_workspace"]
+        for stage in ("visuals", "design", "preview", "preflight"):
+            set_stage_status(ws, stage, STATUS_APPROVED)
+        data.update(release_status="PASS", export_ready=True,
+                    ebook_design_preflight={"status": "PASS"})
+        project = {"id": 1, "name": "t", "data": data}
+        for ready in (True, False):
+            with self.subTest(ready=ready), patch(
+                "services.ebook_project_workspace._design_view",
+                return_value={"visual_review": {"readiness_ok": ready}},
+            ), patch("services.ebook_project_workspace._visuals_ready") as validate:
+                gates = workspace_public_view(project)["gates"]
+                validate.assert_not_called()
+                for gate in ("cover_enabled", "preview_enabled", "preflight_enabled", "export_enabled"):
+                    self.assertEqual(gates[gate], ready, gate)
+        with patch("services.ebook_project_workspace._design_view", return_value={}), patch(
+            "services.ebook_project_workspace._visuals_ready", return_value=False
+        ) as validate:
+            gates = workspace_public_view(project)["gates"]
+            validate.assert_called_once()
+            self.assertFalse(gates["export_enabled"])
+
     def test_portrait_photo_stays_with_its_chapter_heading_without_cropping(self):
         import tempfile
         import fitz

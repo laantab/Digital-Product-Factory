@@ -1141,7 +1141,14 @@ def fill_missing_photograph_quota(
     ready = [a for a in existing if _photo_already_stored(a)
              and a.get("match_status") == MATCH_PASS]
     shortfall = media_requirements(len(chapters), photography_supported=True)["photographs"] - len(ready)
-    if shortfall <= 0:
+    from services.ebook_visual_requirements import CATEGORY_PHOTO, validate_visual_plan_typed
+
+    review = validate_visual_plan_typed(visual_plan, content_md=md, title=title, topic=topic)
+    needs_photo = {
+        item["chapter"] for item in review["unresolved_visual_requirements"]
+        if md.strip() and CATEGORY_PHOTO in item["allowed_categories"]
+    }
+    if shortfall <= 0 and not needs_photo:
         return visual_plan
 
     used_ids = {str(a.get("photo_id") or (a.get("pexels") or {}).get("photo_id") or "")
@@ -1161,8 +1168,12 @@ def fill_missing_photograph_quota(
             continue
         previous = attempts.get(str(index)) or {}
         concrete = is_photo_led_subject(title=str(chapter.get("chapter") or ""), content=body)
-        candidates.append((int(previous.get("tries") or 0), not concrete, position, index, body))
-    for _, _, position, index, body in sorted(candidates)[:4]:
+        required = str(chapter.get("chapter") or "") in needs_photo
+        if required or shortfall > 0:
+            candidates.append((not required, int(previous.get("tries") or 0), not concrete, position, index, body))
+    for optional, _, _, position, index, body in sorted(candidates)[:max(4, len(needs_photo))]:
+        if optional and shortfall <= 0:
+            break
         chapter = chapters[position]
         ctitle = str(chapter.get("chapter") or "")
         previous = attempts.get(str(index)) or {}
@@ -1185,8 +1196,6 @@ def fill_missing_photograph_quota(
         used_ids.add(photo_id)
         used_hashes.add(sha)
         shortfall -= 1
-        if shortfall <= 0:
-            break
     return visual_plan
 
 
