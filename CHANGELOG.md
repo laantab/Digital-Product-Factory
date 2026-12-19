@@ -9,6 +9,9 @@ Site ownership can be confirmed without making projects, registration or adminis
 ### Do the steps change?
 No Factory customer steps change. Only the site owner can complete Google's verification and security review.
 
+### Release gate
+Protected cover and authentication/isolation checks passed on the previous candidate; full release validation did not pass. Windows compatibility and explicit UTF-8 test reads are corrected in this candidate; full validation and original preservation artifacts are still required before deployment.
+
 ## 1.9.97 — Private children’s books
 
 ### What changed
