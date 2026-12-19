@@ -97,7 +97,7 @@ def test_refresh_renders_the_registered_photo_without_calling_preparation(monkey
 
 
 def test_cover_choice_controls_refresh_same_title_and_refuse_an_unloaded_image():
-    text = (Path(__file__).resolve().parents[1] / 'static/js/app.js').read_text()
+    text = (Path(__file__).resolve().parents[1] / 'static/js/app.js').read_text(encoding='utf-8')
     function = text.split('function _renderEbookCoverChoice(', 1)[1].split('\nasync function startEbookWorkspaceFromBuilder', 1)[0]
     script = '''
 const assert = require('node:assert/strict');
